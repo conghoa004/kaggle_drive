@@ -133,6 +133,34 @@ class CloudflareTunnelService:
         print(f"[!] Public tunnel health check failed: {last_error}", flush=True)
         return False
 
+    def _drain_reader_and_errors(self, error_lines: list[str], wait_for_reader: bool = False) -> None:
+        """Collect remaining cloudflared log lines without dropping trailing errors."""
+        if wait_for_reader and self.reader_thread and self.reader_thread.is_alive():
+            self.reader_thread.join(timeout=1.0)
+        while True:
+            try:
+                error_lines.append(self.output_queue.get_nowait())
+            except queue.Empty:
+                break
+
+    @staticmethod
+    def _format_tunnel_failure(prefix: str, error_lines: list[str]) -> str:
+        """Build a concise, actionable error message from cloudflared output."""
+        tail = "\n".join(error_lines[-20:])
+        lower_tail = tail.lower()
+        if "429" in tail or "too many requests" in lower_tail:
+            return (
+                f"{prefix} Cloudflare Quick Tunnel was rate-limited (HTTP 429). "
+                "Wait a few minutes or use a Named Tunnel (--token / CLOUDFLARE_TUNNEL_TOKEN).\n"
+                f"{tail}"
+            ).strip()
+        if "unauthorized" in lower_tail or "invalid tunnel" in lower_tail or "token" in lower_tail and "err" in lower_tail:
+            return (
+                f"{prefix} Check that your Cloudflare Tunnel token is valid.\n"
+                f"{tail}"
+            ).strip()
+        return f"{prefix} {tail}".strip()
+
     def start_tunnel(
         self,
         port: int,
@@ -144,13 +172,44 @@ class CloudflareTunnelService:
         self.ensure_binary()
         self.stop_tunnel()
         origin_url = origin_url or f"http://127.0.0.1:{port}"
+        use_named_tunnel = bool(settings.TUNNEL_TOKEN and not quick)
+        configured_url: Optional[str] = None
+
+        if use_named_tunnel and settings.TUNNEL_URL:
+            parsed = urlsplit(settings.TUNNEL_URL)
+            if parsed.scheme.lower() != "https" or not parsed.hostname:
+                raise RuntimeError("CLOUDFLARE_TUNNEL_URL must be a valid HTTPS URL.")
+            configured_url = settings.TUNNEL_URL.rstrip("/")
+
         print(f"[*] Starting Cloudflare Tunnel for {origin_url}...")
-        if settings.TUNNEL_TOKEN and not quick:
-            cmd = [str(self.binary_path), "tunnel", "run", "--token", settings.TUNNEL_TOKEN]
+        if use_named_tunnel:
+            cmd = [
+                str(self.binary_path),
+                "tunnel",
+                "--no-autoupdate",
+                "run",
+                "--token",
+                settings.TUNNEL_TOKEN,
+            ]
         else:
-            cmd = [str(self.binary_path), "tunnel", "--no-autoupdate", "--url", origin_url]
+            cmd = [
+                str(self.binary_path),
+                "tunnel",
+                "--no-autoupdate",
+                "--url",
+                origin_url,
+            ]
+
         self.output_queue = queue.Queue(maxsize=500)
-        self.process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        self.process = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
 
         def drain():
             if not self.process or not self.process.stdout:
@@ -170,15 +229,63 @@ class CloudflareTunnelService:
         self.reader_thread.start()
         self.public_url = None
         self.url_verified = False
-        deadline = time.monotonic() + (8 if settings.TUNNEL_TOKEN and not quick else 40)
+
+        if use_named_tunnel:
+            deadline = time.monotonic() + 20
+            error_lines: list[str] = []
+            connected_pattern = re.compile(
+                r"Registered tunnel connection|Connection [0-9a-f-]+ registered",
+                re.IGNORECASE,
+            )
+            while time.monotonic() < deadline:
+                if self.process.poll() is not None:
+                    self._drain_reader_and_errors(error_lines, wait_for_reader=True)
+                    raise RuntimeError(
+                        self._format_tunnel_failure(
+                            "Named Cloudflare Tunnel process exited:", error_lines
+                        )
+                    )
+                try:
+                    line = self.output_queue.get(timeout=0.25)
+                except queue.Empty:
+                    continue
+                error_lines.append(line)
+                if connected_pattern.search(line):
+                    if configured_url:
+                        self.public_url = configured_url
+                        if verify_public_health:
+                            print("[*] Named tunnel connected; checking public /health...", flush=True)
+                            self.url_verified = self._wait_for_public_health(
+                                configured_url, timeout=15
+                            )
+                    return self.public_url
+
+            if self.process.poll() is not None:
+                self._drain_reader_and_errors(error_lines, wait_for_reader=True)
+                raise RuntimeError(
+                    self._format_tunnel_failure(
+                        "Named Cloudflare Tunnel process exited:", error_lines
+                    )
+                )
+            self.stop_tunnel()
+            raise RuntimeError(
+                self._format_tunnel_failure(
+                    "Timed out waiting for Named Cloudflare Tunnel to connect:",
+                    error_lines,
+                )
+            )
+
+        deadline = time.monotonic() + 40
         error_lines = []
         pattern = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                while True:
-                    try: error_lines.append(self.output_queue.get_nowait())
-                    except queue.Empty: break
-                raise RuntimeError("Cloudflare Tunnel exited: " + "\n".join(error_lines[-20:]))
+                self._drain_reader_and_errors(error_lines, wait_for_reader=True)
+                raise RuntimeError(
+                    self._format_tunnel_failure(
+                        "Cloudflare Tunnel exited:", error_lines
+                    )
+                )
             try:
                 line = self.output_queue.get(timeout=0.25)
             except queue.Empty:
@@ -195,19 +302,12 @@ class CloudflareTunnelService:
                         raise RuntimeError(f"Public health check timed out for {public_url}/health.")
                     self.url_verified = True
                 return self.public_url
-        if settings.TUNNEL_TOKEN and not quick:
-            if self.process.poll() is not None:
-                raise RuntimeError("Named Cloudflare Tunnel process exited: " + "\n".join(error_lines[-20:]))
-            configured = settings.TUNNEL_URL
-            if configured:
-                parsed = urlsplit(configured)
-                if parsed.scheme.lower() != "https" or not parsed.hostname:
-                    self.stop_tunnel()
-                    raise RuntimeError("CLOUDFLARE_TUNNEL_URL must be a valid HTTPS URL.")
-                self.public_url = configured.rstrip("/")
-            return self.public_url
         self.stop_tunnel()
-        raise RuntimeError("Timed out waiting for a verified trycloudflare.com URL.")
+        raise RuntimeError(
+            self._format_tunnel_failure(
+                "Timed out waiting for a verified trycloudflare.com URL.", error_lines
+            )
+        )
 
     def read_output(self, timeout: float = 0.2) -> Optional[str]:
         """Read a line already drained from cloudflared's stdout."""

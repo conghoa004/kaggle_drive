@@ -42,6 +42,12 @@ def parse_args():
     parser.add_argument("--root", default=None, help="Root directory to manage")
     parser.add_argument("--no-tunnel", action="store_true", help="Disable Cloudflare Tunnel (local development)")
     parser.add_argument("--token", default=None, help="Cloudflare Tunnel Token (if using named tunnel)")
+    parser.add_argument("--tunnel-url", default=None, help="Public HTTPS URL configured for a named Cloudflare Tunnel")
+    parser.add_argument(
+        "--restart",
+        action="store_true",
+        help="Stop any already-running server instance before starting a new one",
+    )
     parser.add_argument(
         "--foreground",
         action="store_true",
@@ -114,6 +120,7 @@ def read_server_info(pid):
         "local_url": None,
         "username": None,
         "password": None,
+        "tunnel_running": False,
     }
     if not _server_log_is_current(pid):
         return info
@@ -126,6 +133,8 @@ def read_server_info(pid):
     ansi_escape = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
     for raw_line in content.splitlines():
         line = ansi_escape.sub("", raw_line).strip()
+        if line.startswith("TUNNEL_RUNNING"):
+            info["tunnel_running"] = True
         for marker, key in (
             ("PUBLIC_READY ", "public_url"),
             ("TUNNEL_URL_CONFIGURED ", "public_url"),
@@ -159,6 +168,8 @@ def print_existing_server_info(pid, wait_seconds):
     print(f"PID            : {pid}")
     if info["public_url"]:
         print(f"Public URL     : {info['public_url']}")
+    elif info["tunnel_running"]:
+        print("Public URL     : active via Named Tunnel")
     if info["local_url"]:
         print(f"Local URL      : {info['local_url']}")
     if info["username"]:
@@ -170,11 +181,11 @@ def print_existing_server_info(pid, wait_seconds):
     print("=" * 68)
 
 
-def stop_existing_server_process(pid):
+def stop_existing_server_process(pid) -> bool:
     current_pid, verification_error = get_existing_project_server_pid()
     if verification_error or current_pid != pid:
         print("[!] The existing server could not be verified for shutdown.")
-        return
+        return False
 
     try:
         import psutil
@@ -199,7 +210,7 @@ def stop_existing_server_process(pid):
         stopped = True
     except Exception as exc:
         print(f"[!] Could not stop the existing server: {exc}")
-        return
+        return False
 
     if stopped:
         try:
@@ -208,8 +219,10 @@ def stop_existing_server_process(pid):
         except Exception:
             pass
         print("[OK] Existing server stopped.")
+        return True
     else:
         print("[!] Could not stop the existing server.")
+        return False
 
 
 def attach_to_existing_server(pid, wait_seconds):
@@ -264,6 +277,22 @@ def attach_to_existing_server(pid, wait_seconds):
             log_file.close()
 
 
+def _has_launch_overrides(args, extra_args) -> bool:
+    return bool(
+        args.restart
+        or args.lang
+        or args.username
+        or args.password
+        or args.port
+        or args.host
+        or args.root
+        or args.no_tunnel
+        or args.token
+        or args.tunnel_url
+        or extra_args
+    )
+
+
 def main():
     args, extra_args = parse_args()
 
@@ -273,11 +302,17 @@ def main():
         print("[!] Refusing to start another server until the existing PID can be checked.")
         sys.exit(1)
     if existing_pid is not None:
-        if args.foreground:
+        if _has_launch_overrides(args, extra_args):
+            print(f"[*] Existing server (PID: {existing_pid}) is running; stopping it to apply new options...")
+            if not stop_existing_server_process(existing_pid):
+                sys.exit(1)
+            time.sleep(0.5)
+        elif args.foreground:
             attach_to_existing_server(existing_pid, args.wait)
+            return
         else:
             print_existing_server_info(existing_pid, args.wait)
-        return
+            return
 
     # Build run.py command
     cmd = [sys.executable, "-u", "run.py"]
@@ -298,6 +333,8 @@ def main():
         cmd.append("--no-tunnel")
     if args.token:
         cmd.extend(["--token", args.token])
+    if args.tunnel_url:
+        cmd.extend(["--tunnel-url", args.tunnel_url])
 
     # Append any extra arguments
     cmd.extend(extra_args)

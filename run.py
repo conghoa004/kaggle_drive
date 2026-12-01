@@ -5,6 +5,7 @@ FastAPI + Cloudflare Tunnel
 """
 
 import sys
+import re
 import time
 import signal
 import socket
@@ -228,7 +229,14 @@ def _local_server_url(bind_host: str, port: int) -> str:
     return f"http://{authority}:{port}"
 
 
-def print_banner(public_url: str | None, username: str, password: str, root_dir: Path, lang: str = "vi"):
+def print_banner(
+    public_url: str | None,
+    username: str,
+    password: str,
+    root_dir: Path,
+    lang: str = "vi",
+    tunnel_active: bool = False,
+):
     """Display modern terminal banner."""
     sep = "=" * 68
     lang_labels = {
@@ -241,7 +249,9 @@ def print_banner(public_url: str | None, username: str, password: str, root_dir:
     if public_url and tunnel_service.url_verified:
         ready_text = 'KAGGLE CLOUD DRIVE IS READY'
     elif public_url:
-        ready_text = 'KAGGLE CLOUD DRIVE IS READY (TUNNEL URL UNVERIFIED)'
+        ready_text = 'KAGGLE CLOUD DRIVE IS READY (TUNNEL ACTIVE)'
+    elif tunnel_active:
+        ready_text = 'KAGGLE CLOUD DRIVE IS READY (NAMED TUNNEL ACTIVE)'
     else:
         ready_text = 'KAGGLE CLOUD DRIVE IS READY (LOCAL ONLY)'
     print(f'           {ready_text}')
@@ -249,7 +259,9 @@ def print_banner(public_url: str | None, username: str, password: str, root_dir:
     if public_url and tunnel_service.url_verified:
         print(f"  Public URL       : \033[92m{public_url}\033[0m")
     elif public_url:
-        print(f"  Configured URL   : {public_url} (tunnel status unverified)")
+        print(f"  Configured URL   : {public_url} (public /health unverified)")
+    elif tunnel_active:
+        print("  Public URL       : active via Named Tunnel (set --tunnel-url or CLOUDFLARE_TUNNEL_URL to display)")
     else:
         print("  Public URL       : unavailable (local-only mode)")
     print(f"  Local URL        : {_local_server_url(settings.HOST, settings.PORT)}")
@@ -282,6 +294,7 @@ def main():
     parser.add_argument("-l", "--lang", "--language", dest="lang", default=settings.DEFAULT_LANG, choices=["vi", "en", "zh"], help="Default interface language: vi (Tiếng Việt), en (English), zh (简体中文) (default: en)")
     parser.add_argument("--no-tunnel", action="store_true", help="Disable Cloudflare Tunnel (local development)")
     parser.add_argument("--token", default=None, help="Cloudflare Tunnel Token (if using named tunnel)")
+    parser.add_argument("--tunnel-url", default=None, help="Public HTTPS URL configured for a named Cloudflare Tunnel")
 
     args = parser.parse_args()
 
@@ -299,7 +312,10 @@ def main():
         settings.PASSWORD = args.password
 
     if args.token:
-        settings.TUNNEL_TOKEN = args.token
+        settings.TUNNEL_TOKEN = args.token.strip()
+
+    if args.tunnel_url:
+        settings.TUNNEL_URL = args.tunnel_url.strip()
 
     if args.no_tunnel:
         settings.ENABLE_TUNNEL = False
@@ -425,17 +441,30 @@ def main():
         username=settings.USERNAME,
         password=settings.PASSWORD,
         root_dir=settings.ROOT_DIR,
-        lang=settings.DEFAULT_LANG
+        lang=settings.DEFAULT_LANG,
+        tunnel_active=bool(tunnel_service.process and tunnel_service.process.poll() is None),
     )
 
     # Keep the main thread alive until Uvicorn completes lifespan cleanup.
+    tunnel_issue_pattern = re.compile(r"\b(ERR|FTL|WRN)\b|error|failed", re.IGNORECASE)
+    tunnel_exit_reported = False
     try:
         # Stream cloudflared output or idle wait
         while server_thread.is_alive():
             if tunnel_service.process:
                 line = tunnel_service.read_output(timeout=1)
-                if line and "error" in line.lower():
-                    print(f"[Cloudflare] {line}")
+                if line and tunnel_issue_pattern.search(line):
+                    print(f"[Cloudflare] {line}", flush=True)
+                exit_code = tunnel_service.process.poll()
+                if exit_code is not None and not tunnel_exit_reported and not shutdown_requested.is_set():
+                    tunnel_exit_reported = True
+                    while True:
+                        trailing = tunnel_service.read_output(timeout=0.05)
+                        if trailing is None:
+                            break
+                        if trailing:
+                            print(f"[Cloudflare] {trailing}", flush=True)
+                    print(f"[!] Cloudflare Tunnel exited unexpectedly (exit code: {exit_code}).", flush=True)
             else:
                 time.sleep(1)
     except KeyboardInterrupt:
