@@ -40,7 +40,7 @@ EXTENSION_CATEGORIES = {
     # Code & Notebooks
     "py": "code", "ipynb": "notebook", "js": "code", "ts": "code",
     "html": "code", "css": "code", "json": "code", "yaml": "code",
-    "yml": "code", "sh": "code", "bash": "code", "sql": "code",
+    "yml": "code", "toml": "code", "sh": "code", "bash": "code", "sql": "code",
     "c": "code", "cpp": "code", "h": "code", "java": "code",
     "rs": "code", "go": "code", "r": "code",
     # Text & Documents

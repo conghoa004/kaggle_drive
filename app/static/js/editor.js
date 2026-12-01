@@ -117,6 +117,7 @@ const Editor = {
       json: "ace/mode/json",
       yaml: "ace/mode/yaml",
       yml: "ace/mode/yaml",
+      toml: "ace/mode/toml",
       html: "ace/mode/html",
       css: "ace/mode/css",
       md: "ace/mode/markdown",

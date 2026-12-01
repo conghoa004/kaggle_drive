@@ -340,7 +340,7 @@ const I18n = {
 
       // New File Modal
       new_file_modal_title: "Tạo tệp mới",
-      file_name_label: "Tên tệp (kèm đuôi .py, .txt, .json,...):",
+      file_name_label: "Tên tệp (kèm đuôi .py, .txt, .json, .toml,...):",
       file_name_placeholder: "script.py",
       create_file_btn: "Tạo tệp",
       file_created_toast: "Đã tạo tệp \"{name}\"",
@@ -706,7 +706,7 @@ const I18n = {
 
       // New File Modal
       new_file_modal_title: "Create New File",
-      file_name_label: "File name (with ext .py, .txt, .json,...):",
+      file_name_label: "File name (with ext .py, .txt, .json, .toml,...):",
       file_name_placeholder: "script.py",
       create_file_btn: "Create File",
       file_created_toast: "Created file \"{name}\"",
@@ -1072,7 +1072,7 @@ const I18n = {
 
       // New File Modal
       new_file_modal_title: "创建新文件",
-      file_name_label: "文件名（包含 .py, .txt, .json,... 后缀）:",
+      file_name_label: "文件名（包含 .py, .txt, .json, .toml,... 后缀）:",
       file_name_placeholder: "script.py",
       create_file_btn: "创建文件",
       file_created_toast: "已创建文件 \"{name}\"",
