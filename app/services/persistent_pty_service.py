@@ -372,6 +372,25 @@ class PtyTerminalService:
                 PtyTerminalService._resume_reader(session)
 
     @staticmethod
+    def _is_shell_readline_active(session: _TerminalSession) -> bool:
+        """Return True only when the root shell owns the PTY in raw/readline mode."""
+        if os.name == "nt":
+            return False
+        fd = session.master_fd
+        if fd is None or session.closed or session.exited or session.process.poll() is not None:
+            return False
+        try:
+            fg_pgid = os.tcgetpgrp(fd)
+            shell_pgid = os.getpgid(session.process.pid)
+            if fg_pgid != shell_pgid:
+                return False
+            attrs = termios.tcgetattr(fd)
+            lflag = attrs[3]
+            return not (lflag & termios.ICANON) and not (lflag & termios.ECHO)
+        except (OSError, termios.error):
+            return False
+
+    @staticmethod
     async def _receive_input(
         websocket: WebSocket,
         session: _TerminalSession,
@@ -382,6 +401,19 @@ class PtyTerminalService:
             if kind == "input":
                 data = message.get("data", "")
                 if isinstance(data, str) and data and session.master_fd is not None:
+                    await asyncio.to_thread(
+                        PtyTerminalService._write_pty,
+                        session,
+                        data.encode("utf-8"),
+                    )
+            elif kind == "cursor_move":
+                data = message.get("data", "")
+                if (
+                    isinstance(data, str)
+                    and data
+                    and session.master_fd is not None
+                    and PtyTerminalService._is_shell_readline_active(session)
+                ):
                     await asyncio.to_thread(
                         PtyTerminalService._write_pty,
                         session,
