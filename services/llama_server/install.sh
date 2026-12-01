@@ -1,7 +1,6 @@
 curl -LsSf https://llama.app/install.sh | sh
 
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
+export PATH="$HOME/.local/bin:$PATH"
 
 # Install model & eun server
 llama serve -hf lmstudio-community/Qwen3.5-9B-GGUF:Q4_K_M \
