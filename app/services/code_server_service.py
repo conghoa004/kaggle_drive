@@ -142,6 +142,9 @@ class CodeServerService:
                 raise RuntimeError(f"CODE_SERVER_PORT {settings.CODE_SERVER_PORT} is already in use.")
 
         self.binary = self.ensure_binary()
+        workdir = settings.CODE_SERVER_WORKDIR.expanduser()
+        workdir.mkdir(parents=True, exist_ok=True)
+        workdir = workdir.resolve()
         settings.CODE_SERVER_DIR.mkdir(parents=True, exist_ok=True)
         self.log_handle = open(settings.CODE_SERVER_DIR / "code-server.log", "a", encoding="utf-8")
         command = [
@@ -151,13 +154,13 @@ class CodeServerService:
             "--disable-telemetry",
             "--disable-update-check",
             "--user-data-dir", str(settings.CODE_SERVER_DIR / "user-data"),
-            str(settings.ROOT_DIR),
+            str(workdir),
         ]
         self.process = subprocess.Popen(
             command,
             stdout=self.log_handle,
             stderr=subprocess.STDOUT,
-            cwd=str(settings.ROOT_DIR),
+            cwd=str(workdir),
         )
 
         deadline = time.monotonic() + 20

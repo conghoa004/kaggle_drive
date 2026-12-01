@@ -210,6 +210,7 @@ Copy `.env.example` to `.env` and edit it before starting the app. CLI options o
 | `CODE_SERVER_PORT` | `8081` | Private loopback port used by code-server. |
 | `CODE_SERVER_VERSION` | `4.143.1` | Version downloaded on Linux when no binary is configured. |
 | `CODE_SERVER_BIN` | Empty | Optional path to an existing code-server executable. |
+| `CODE_SERVER_WORKDIR` | `/workspaces` | Working directory and default folder opened in code-server. |
 | `KAGGLE_DRIVE_USERNAME` | `admin` | Login username. |
 | `KAGGLE_DRIVE_PASSWORD` | Auto-generated | Random password generated at startup if unset. |
 | `KAGGLE_DRIVE_LANG` | `en` | Initial language: `vi`, `en`, or `zh`. |

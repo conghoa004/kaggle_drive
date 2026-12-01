@@ -36,6 +36,7 @@ class Settings:
         self.CODE_SERVER_VERSION = os.getenv("CODE_SERVER_VERSION", "4.143.1").strip()
         self.CODE_SERVER_BIN = os.getenv("CODE_SERVER_BIN", "").strip()
         self.CODE_SERVER_DIR = Path(__file__).resolve().parent.parent / ".code_server_bin"
+        self.CODE_SERVER_WORKDIR = Path(os.getenv("CODE_SERVER_WORKDIR", "/workspaces").strip() or "/workspaces")
 
         # 3. Security & Credentials
         self.USERNAME = os.getenv("KAGGLE_DRIVE_USERNAME", "admin")
