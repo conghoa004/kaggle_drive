@@ -39,5 +39,6 @@ workspace_data/
 workspace/
 /services/*/tmp/
 .cloudflared_bin/
+.code_server_bin/
 /kaggle/
 

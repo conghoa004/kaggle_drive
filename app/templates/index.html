@@ -151,6 +151,12 @@
           <i class="fa-solid fa-terminal"></i>
         </button>
 
+        <!-- Open the full VS Code Web IDE -->
+        <a href="/ide/" target="_blank" rel="noopener noreferrer" class="h-9 px-2.5 flex items-center justify-center gap-1.5 rounded-xl text-slate-600 hover:text-brand-600 hover:bg-slate-100 border border-slate-200/80 transition text-sm" title="Open VS Code Web IDE">
+          <i class="fa-solid fa-code"></i>
+          <span class="hidden xl:inline">VS Code</span>
+        </a>
+
         <!-- Toggle View Mode (Grid vs List) -->
         <button id="btnToggleView" onclick="App.toggleViewMode()" class="w-9 h-9 flex items-center justify-center rounded-xl text-slate-600 hover:text-brand-600 hover:bg-slate-100 border border-slate-200/80 transition text-sm" title="Chuyển chế độ xem lưới / danh sách" data-i18n-title="toggle_view_title">
           <i class="fa-solid fa-table-cells-large"></i>
@@ -269,6 +275,10 @@
           <span data-i18n="nav_terminal">Kaggle Terminal</span>
           <span id="terminalMinimizedIndicator" class="hidden ml-auto w-2 h-2 rounded-full bg-emerald-500 shadow-sm" title="Terminal is minimized" data-i18n-title="terminal_minimized_status" aria-label="Terminal is minimized"></span>
         </div>
+        <a href="/ide/" target="_blank" rel="noopener noreferrer" class="nav-link no-underline" title="Open VS Code in a new tab">
+          <i class="fa-solid fa-code text-blue-600"></i>
+          <span>VS Code</span>
+        </a>
         <div class="nav-link" onclick="App.openSystemModal()">
           <i class="fa-solid fa-chart-pie icon-ai-model"></i>
           <span data-i18n="nav_resources">Tài nguyên CPU/GPU/RAM</span>

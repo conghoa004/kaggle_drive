@@ -271,6 +271,7 @@ def main():
     global settings, tunnel_service
     from app.config import settings
     from app.services.tunnel_service import tunnel_service
+    from app.services.code_server_service import code_server_service
 
     parser = argparse.ArgumentParser(description="Kaggle Cloud Drive Server")
     parser.add_argument("--host", default=settings.HOST, help="Host to bind (default: 127.0.0.1)")
@@ -371,6 +372,16 @@ def main():
         sys.exit(1)
 
     print("[✓] FastAPI server is healthy and responding.")
+
+    if settings.CODE_SERVER_ENABLED:
+        try:
+            code_server_service.start()
+            print(f"[OK] VS Code Web is ready at {local_url}/ide/")
+        except Exception as exc:
+            print(f"[!] VS Code Web could not start: {exc}")
+            print("[*] Kaggle Cloud Drive will continue without the IDE.")
+    else:
+        print("[*] VS Code Web is disabled (ENABLE_CODE_SERVER=false).")
 
     public_url = None
     print(f"LOCAL_READY {local_url}", flush=True)

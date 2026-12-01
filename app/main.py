@@ -12,6 +12,8 @@ from app.routes.auth_routes import router as auth_router
 from app.routes.file_routes import router as file_router
 from app.routes.system_routes import router as system_router
 from app.routes.view_routes import router as view_router
+from app.routes.ide_routes import router as ide_router
+from app.services.code_server_service import code_server_service
 from app.services.port_service import port_manager
 from app.services.file_service import FileService, UPLOAD_CHUNK_CLEANUP_INTERVAL_SECONDS
 from app.services.persistent_pty_service import PtyTerminalService
@@ -36,6 +38,7 @@ async def app_lifespan(_app: FastAPI):
         await PtyTerminalService.stop_all()
         port_manager.stop_all()
         await asyncio.to_thread(file_operation_manager.shutdown)
+        code_server_service.stop()
 
 
 class RequestBodyLimitMiddleware:
@@ -69,7 +72,11 @@ class RequestBodyLimitMiddleware:
         }
         # Endpoints with larger expected payloads are listed above.
         # Keep all other HTTP request bodies small by default.
-        limit = limits.get(scope.get("path", ""), 1024 * 1024)
+        request_path = scope.get("path", "")
+        if request_path == "/ide" or request_path.startswith("/ide/"):
+            limit = settings.MAX_UPLOAD_BYTES + 16 * 1024 * 1024
+        else:
+            limit = limits.get(request_path, 1024 * 1024)
 
         raw_length = next((value for name, value in scope.get("headers", []) if name.lower() == b"content-length"), None)
         if raw_length is not None:
@@ -144,11 +151,12 @@ class RequestAuthGateMiddleware:
         path = scope.get("path", "")
         protected = any(
             path == prefix or path.startswith(prefix + "/")
-            for prefix in ("/api/files", "/api/system")
+            for prefix in ("/api/files", "/api/system", "/ide")
         )
         is_api = path == "/api" or path.startswith("/api/")
+        is_ide = path == "/ide" or path.startswith("/ide/")
 
-        if scope.get("type") == "http" and is_api:
+        if scope.get("type") == "http" and (is_api or is_ide):
             headers = {
                 name.lower(): value
                 for name, value in scope.get("headers", [])
@@ -211,6 +219,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(file_router)
     app.include_router(system_router)
+    app.include_router(ide_router)
     return app
 
 

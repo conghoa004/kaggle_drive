@@ -6,9 +6,9 @@
 [![Languages](https://img.shields.io/badge/languages-Vietnamese%20%7C%20English%20%7C%20Chinese-blue?style=flat-square)](#-system-monitor-and-language-support)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
-A browser-based file manager and development toolkit built with **FastAPI**, designed for **Kaggle Notebooks** and local development environments. Kaggle Cloud Drive turns any managed directory into a fully featured web workspace — with file management, code editing, spreadsheet editing, an interactive Linux terminal, system monitoring, and Cloudflare Tunnel integration for instant public HTTPS access.
+A browser-based file manager and development toolkit built with **FastAPI**, designed for **Kaggle Notebooks** and local development environments. Kaggle Cloud Drive turns any managed directory into a fully featured web workspace — with file management, a browser code editor, an optional VS Code Web IDE, spreadsheet editing, an interactive Linux terminal, system monitoring, and Cloudflare Tunnel integration for instant public HTTPS access.
 
-> This README describes the `main` branch. The `coder` branch additionally contains an optional code-server-powered VS Code Web IDE.
+> The optional VS Code Web IDE is powered by code-server and served through the authenticated /ide/ route.
 
 ---
 
@@ -18,6 +18,7 @@ A browser-based file manager and development toolkit built with **FastAPI**, des
   - [File Manager](#-file-manager)
   - [File Preview & Spreadsheet Editor](#-file-preview-and-spreadsheet-editor)
   - [Browser Code Editor](#-browser-code-editor)
+  - [VS Code Web IDE](#vs-code-web-ide)
   - [Ports Manager & Cloudflare Tunnel](#-ports-manager-and-cloudflare-tunnel)
   - [Interactive Terminal](#-interactive-terminal)
   - [System Monitor & Language Support](#-system-monitor-and-language-support)
@@ -63,6 +64,14 @@ The default managed root is `/` on Kaggle and `./workspace` elsewhere. Override 
 - Save with **Ctrl+S** / **Cmd+S**, adjust font size, toggle line wrapping, and use fullscreen mode.
 - Displays line count, file size, and cursor position; warns before discarding unsaved changes.
 
+### VS Code Web IDE
+
+- Open a full VS Code workspace in a new browser tab from the top bar or sidebar.
+- The IDE is powered by code-server and proxied through the authenticated /ide/ route, including its WebSocket connections.
+- On Linux, the app downloads code-server on first start when no executable is configured. Internet access is needed for that download.
+- Set ENABLE_CODE_SERVER=false to disable it. If it cannot start, the file manager remains available.
+- Automatic installation is Linux-only. On Windows, use WSL or configure a compatible executable with CODE_SERVER_BIN.
+
 ### 🌐 Ports Manager and Cloudflare Tunnel
 
 - **Scan** local TCP listening ports reachable via `127.0.0.1`; display port, address, process name, and tunnel state.
@@ -91,7 +100,7 @@ The default managed root is `/` on Kaggle and `./workspace` elsewhere. Override 
 
 - **Python 3.10** or newer (compatible with 3.10, 3.11, 3.12, and 3.13+).
 - **Internet access** is needed for Cloudflare Tunnel and for first-time download of the Cloudflared binary. The browser loads interface libraries, fonts, and icons from public CDNs.
-- **Linux** is required for the interactive PTY terminal. All other features (file manager, editor, preview, system monitor) run on **Windows**, **macOS**, and **Linux**.
+- **Linux** is required for the interactive PTY terminal and automatic code-server installation. The file manager, editor, preview, and system monitor run on **Windows**, **macOS**, and **Linux**.
 - Use `--no-tunnel` to disable the public tunnel for local-only development.
 
 ---
@@ -197,6 +206,10 @@ Copy `.env.example` to `.env` and edit it before starting the app. CLI options o
 | `KAGGLE_DRIVE_ROOT` | `/` on Kaggle, `./workspace` elsewhere | Managed root directory. |
 | `KAGGLE_DRIVE_HOST` | `127.0.0.1` | Web server bind address. |
 | `KAGGLE_DRIVE_PORT` | `8000` | Web server port. |
+| `ENABLE_CODE_SERVER` | `true` | Start the optional VS Code Web IDE. |
+| `CODE_SERVER_PORT` | `8081` | Private loopback port used by code-server. |
+| `CODE_SERVER_VERSION` | `4.143.1` | Version downloaded on Linux when no binary is configured. |
+| `CODE_SERVER_BIN` | Empty | Optional path to an existing code-server executable. |
 | `KAGGLE_DRIVE_USERNAME` | `admin` | Login username. |
 | `KAGGLE_DRIVE_PASSWORD` | Auto-generated | Random password generated at startup if unset. |
 | `KAGGLE_DRIVE_LANG` | `en` | Initial language: `vi`, `en`, or `zh`. |
@@ -234,6 +247,7 @@ Copy `.env.example` to `.env` and edit it before starting the app. CLI options o
 - **Request body size limits** — every endpoint enforces a per-route body size limit to prevent resource exhaustion.
 - **Session cookies** are signed (not encrypted). The secret key is auto-generated on startup if unset; existing sessions will no longer validate after a restart with a new key.
 - The web server binds to **loopback** by default. Enabling Cloudflare Tunnel provides a public HTTPS URL; keep the generated credentials private.
+- The code-server process binds to loopback and is reachable through /ide/ only after signing in to Kaggle Cloud Drive.
 - **Ports Manager** exposes a selected local service through a public tunnel. It does not add authentication to that service.
 - **URL downloads** allow public HTTP(S) destinations and reject localhost, private network, and link-local addresses.
 
