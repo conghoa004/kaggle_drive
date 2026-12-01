@@ -3074,18 +3074,24 @@ const App = {
     const wrappedRange = this.getTerminalLogicalLineRange(buffer, cursorRow);
     const promptInfo = this.getTerminalPromptBoundary(buffer, cursorRow);
 
-    // Only treat the cursor's current logical line as editable shell input when
-    // the shell prompt is on that same logical line; otherwise foreground program
-    // logs (e.g. uvicorn) below an earlier prompt would look like editable input.
-    if (!promptInfo || promptInfo.promptRow !== wrappedRange.startRow) {
-      return null;
+    let activeStartRow = wrappedRange.startRow;
+    let activeStartCol = 0;
+    let activeEndRow = wrappedRange.endRow;
+
+    if (promptInfo && promptInfo.promptRow <= wrappedRange.startRow) {
+      activeStartRow = promptInfo.promptRow;
+      activeStartCol = promptInfo.promptEndCol;
+      for (let row = activeEndRow + 1; row < buffer.length; row += 1) {
+        const line = buffer.getLine(row);
+        if (!line) break;
+        const text = line.translateToString(true);
+        if (!text && !line.isWrapped) break;
+        activeEndRow = row;
+      }
     }
 
-    const activeStartRow = promptInfo.promptRow;
-    const activeStartCol = promptInfo.promptEndCol;
-    const activeEndRow = wrappedRange.endRow;
-
-    // Build per-row offset metadata across the active wrapped prompt line.
+    // Build per-row offset metadata across the active input region so both
+    // soft-wrapped rows and multi-line bracketed-paste rows (\n) map accurately.
     const rowMeta = [];
     let runningOffset = 0;
     for (let row = activeStartRow; row <= activeEndRow; row += 1) {
@@ -3099,13 +3105,14 @@ const App = {
         ? line.length
         : this.getTerminalRowTextEndCol(line, minCol, floorCol, buffer);
       const rowChars = this.countTerminalRowChars(line, minCol, maxCol, buffer);
+      const hasNewline = row < activeEndRow && !wrapsToNext;
 
       rowMeta[row] = {
         minCol,
         maxCol,
         startOffset: runningOffset,
       };
-      runningOffset += rowChars;
+      runningOffset += rowChars + (hasNewline ? 1 : 0);
     }
 
     const offsetAt = (row, col) => {
@@ -3243,7 +3250,7 @@ const App = {
       const moveDelta = targetOffset - region.cursorOffset;
       if (moveDelta === 0 || Math.abs(moveDelta) > 20000) return;
 
-      this.sendTerminalCursorMove(this.terminalCursorMoveSequence(moveDelta), tab);
+      this.sendTerminalInput(this.terminalCursorMoveSequence(moveDelta), tab);
       tab.instance.focus();
     });
   },
@@ -3565,14 +3572,6 @@ const App = {
       socket.send(JSON.stringify({ type: "input", data }));
     } else if (!socket || socket.readyState === WebSocket.CONNECTING) {
       tab.pendingInput.push(data);
-    }
-  },
-
-  sendTerminalCursorMove(data, tab = this.getActiveTerminalTab()) {
-    if (!tab || !data) return;
-    const socket = tab.socket;
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: "cursor_move", data }));
     }
   },
 
