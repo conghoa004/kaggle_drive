@@ -259,7 +259,7 @@ def print_banner(
     if public_url and tunnel_service.url_verified:
         print(f"  Public URL       : \033[92m{public_url}\033[0m")
     elif public_url:
-        print(f"  Configured URL   : {public_url} (public /health unverified)")
+        print(f"  Public URL       : \033[93m{public_url}\033[0m (self-check unverified)")
     elif tunnel_active:
         print("  Public URL       : active via Named Tunnel (set --tunnel-url or CLOUDFLARE_TUNNEL_URL to display)")
     else:

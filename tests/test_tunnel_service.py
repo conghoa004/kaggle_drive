@@ -84,6 +84,27 @@ class CloudflareTunnelServiceTests(unittest.TestCase):
         self.assertIn("429", str(ctx.exception))
         self.assertIn("Named Tunnel", str(ctx.exception))
 
+    def test_quick_tunnel_keeps_alive_when_host_dns_health_check_fails(self):
+        settings.TUNNEL_TOKEN = ""
+        settings.TUNNEL_URL = ""
+        fake_proc = FakeProcess(
+            [
+                "2026-12-01T12:03:38Z INF +-----------------------------------+\n",
+                "2026-12-01T12:03:38Z INF |  https://demo-quick-url.trycloudflare.com  |\n",
+                "2026-12-01T12:03:39Z INF Registered tunnel connection connIndex=0 connection=uuid-1\n",
+            ],
+            exit_code_after_read=None,
+        )
+
+        with mock.patch.object(self.service, "ensure_binary", return_value=Path("cloudflared")), \
+             mock.patch("subprocess.Popen", return_value=fake_proc), \
+             mock.patch.object(self.service, "_wait_for_public_health", return_value=False):
+            result = self.service.start_tunnel(8000, verify_public_health=True)
+
+        self.assertEqual(result, "https://demo-quick-url.trycloudflare.com")
+        self.assertFalse(self.service.url_verified)
+        self.assertIsNotNone(self.service.process)
+
     def test_named_tunnel_succeeds_without_tunnel_url(self):
         settings.TUNNEL_TOKEN = "eyJfakeToken"
         settings.TUNNEL_URL = ""
