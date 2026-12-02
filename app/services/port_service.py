@@ -11,7 +11,7 @@ from app.services.tunnel_service import CloudflareTunnelService
 
 
 _LOOPBACK_REACHABLE_ADDRESSES = frozenset(
-    {"127.0.0.1", "0.0.0.0", "::ffff:127.0.0.1", "::"}
+    {"127.0.0.1", "0.0.0.0", "::1", "::ffff:127.0.0.1", "::"}
 )
 
 
@@ -304,6 +304,23 @@ class PortManager:
         for tunnel in tunnels:
             tunnel.stop_tunnel()
 
+    @staticmethod
+    def _resolve_origin_url(port: int) -> str:
+        """Pick the reachable loopback origin URL (IPv4 first, then IPv6 ::1)."""
+        candidates = (
+            (socket.AF_INET, "127.0.0.1", f"http://127.0.0.1:{port}"),
+            (socket.AF_INET6, "::1", f"http://[::1]:{port}"),
+        )
+        for family, host, origin_url in candidates:
+            try:
+                with socket.socket(family, socket.SOCK_STREAM) as sock:
+                    sock.settimeout(0.5)
+                    if sock.connect_ex((host, port)) == 0:
+                        return origin_url
+            except OSError:
+                continue
+        return f"http://127.0.0.1:{port}"
+
     def start_tunnel(self, port: int):
         if port < 1 or port > 65535:
             raise ValueError("Port must be between 1 and 65535.")
@@ -327,9 +344,15 @@ class PortManager:
         if stale:
             stale.stop_tunnel()
 
+        origin_url = self._resolve_origin_url(port)
         tunnel = CloudflareTunnelService()
         try:
-            url = tunnel.start_tunnel(port, quick=True, verify_public_health=False)
+            url = tunnel.start_tunnel(
+                port,
+                quick=True,
+                verify_public_health=False,
+                origin_url=origin_url,
+            )
             if not tunnel.process or tunnel.process.poll() is not None:
                 raise RuntimeError("Cloudflare Tunnel stopped before it became available.")
             with self._lock:

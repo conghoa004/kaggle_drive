@@ -299,33 +299,33 @@ class CloudflareTunnelService:
             if match:
                 public_url = match.group(0)
                 self.public_url = public_url
-                if verify_public_health:
-                    # Wait briefly for cloudflared to register its edge connection before
-                    # querying the new trycloudflare.com hostname (avoids premature NXDOMAIN caching).
-                    reg_deadline = time.monotonic() + 5
-                    while (
-                        not registered
-                        and time.monotonic() < reg_deadline
-                        and self.process.poll() is None
-                        and self.reader_thread
-                        and self.reader_thread.is_alive()
-                    ):
-                        try:
-                            next_line = self.output_queue.get(timeout=0.25)
-                        except queue.Empty:
-                            continue
-                        error_lines.append(next_line)
-                        if connected_pattern.search(next_line):
-                            registered = True
+                # Wait briefly for cloudflared to register its edge connection before
+                # returning the URL or querying /health (avoids 502 race and NXDOMAIN caching).
+                reg_deadline = time.monotonic() + 8
+                while (
+                    not registered
+                    and time.monotonic() < reg_deadline
+                    and self.process.poll() is None
+                    and self.reader_thread
+                    and self.reader_thread.is_alive()
+                ):
+                    try:
+                        next_line = self.output_queue.get(timeout=0.25)
+                    except queue.Empty:
+                        continue
+                    error_lines.append(next_line)
+                    if connected_pattern.search(next_line):
+                        registered = True
 
-                    if self.process.poll() is not None:
-                        self._drain_reader_and_errors(error_lines, wait_for_reader=True)
-                        raise RuntimeError(
-                            self._format_tunnel_failure(
-                                "Cloudflare Tunnel exited:", error_lines
-                            )
+                if self.process.poll() is not None:
+                    self._drain_reader_and_errors(error_lines, wait_for_reader=True)
+                    raise RuntimeError(
+                        self._format_tunnel_failure(
+                            "Cloudflare Tunnel exited:", error_lines
                         )
+                    )
 
+                if verify_public_health:
                     print("[*] Tunnel URL received; checking public /health...", flush=True)
                     if self._wait_for_public_health(public_url, timeout=20):
                         self.url_verified = True

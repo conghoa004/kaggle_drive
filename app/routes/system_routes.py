@@ -40,7 +40,9 @@ def open_port_tunnel(request: Request, port: int):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        message = str(exc)
+        status_code = 429 if ("429" in message or "rate-limit" in message.lower()) else 502
+        raise HTTPException(status_code=status_code, detail=message)
 
 
 @router.delete("/ports/{port}")

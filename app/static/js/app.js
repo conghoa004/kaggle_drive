@@ -2367,7 +2367,7 @@ const App = {
       }
       await this.refreshPortsPage(false);
     } catch (error) {
-      UI.toast(error.message || t("port_tunnel_error"), "error");
+      UI.toast(error.message || t("port_tunnel_error"), "error", 7000);
       buttons.forEach(button => {
         button.disabled = false;
         button.removeAttribute("aria-busy");

@@ -21,6 +21,13 @@ from app.services.tunnel_service import CloudflareTunnelService
 import run as run_module
 import start_server as start_server_module
 
+try:
+    import psutil  # noqa: F401
+except ImportError:
+    sys.modules["psutil"] = types.ModuleType("psutil")
+
+from app.services.port_service import PortManager
+
 
 class FakeProcess:
     def __init__(self, lines, exit_code_after_read=None):
@@ -104,6 +111,24 @@ class CloudflareTunnelServiceTests(unittest.TestCase):
         self.assertEqual(result, "https://demo-quick-url.trycloudflare.com")
         self.assertFalse(self.service.url_verified)
         self.assertIsNotNone(self.service.process)
+
+    def test_quick_tunnel_without_health_check_still_catches_exit_before_register(self):
+        settings.TUNNEL_TOKEN = ""
+        settings.TUNNEL_URL = ""
+        fake_proc = FakeProcess(
+            [
+                "2026-12-01T12:03:38Z INF |  https://demo-quick-url.trycloudflare.com  |\n",
+                "2026-12-01T12:03:39Z ERR Failed to create new quic connection\n",
+            ],
+            exit_code_after_read=1,
+        )
+
+        with mock.patch.object(self.service, "ensure_binary", return_value=Path("cloudflared")), \
+             mock.patch("subprocess.Popen", return_value=fake_proc):
+            with self.assertRaises(RuntimeError) as ctx:
+                self.service.start_tunnel(8000, quick=True, verify_public_health=False)
+
+        self.assertIn("Failed to create new quic connection", str(ctx.exception))
 
     def test_named_tunnel_succeeds_without_tunnel_url(self):
         settings.TUNNEL_TOKEN = "eyJfakeToken"
@@ -243,6 +268,22 @@ class LauncherAndBannerTests(unittest.TestCase):
 
         stop_mock.assert_not_called()
         attach_mock.assert_called_once_with(12345, 300)
+
+
+class PortManagerTests(unittest.TestCase):
+    def test_resolve_origin_url_falls_back_to_ipv6_loopback(self):
+        ipv4_sock = mock.MagicMock()
+        ipv4_sock.connect_ex.return_value = 111
+        ipv4_sock.__enter__.return_value = ipv4_sock
+
+        ipv6_sock = mock.MagicMock()
+        ipv6_sock.connect_ex.return_value = 0
+        ipv6_sock.__enter__.return_value = ipv6_sock
+
+        with mock.patch("socket.socket", side_effect=[ipv4_sock, ipv6_sock]):
+            origin = PortManager._resolve_origin_url(3000)
+
+        self.assertEqual(origin, "http://[::1]:3000")
 
 
 if __name__ == "__main__":
