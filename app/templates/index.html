@@ -551,6 +551,12 @@
             <span class="text-[11px] font-mono" data-i18n="editor_wrap_label">Wrap</span>
           </button>
 
+          <!-- Run Script Button (.py / .sh) -->
+          <button id="editorRunBtn" class="hidden px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-semibold rounded-lg shadow-sm shadow-emerald-500/25 transition items-center gap-1.5" onclick="Editor.runCurrentFile()">
+            <i class="fa-solid fa-play"></i>
+            <span data-i18n="editor_run_btn">Chạy</span>
+          </button>
+
           <!-- Save Button -->
           <button id="editorSaveBtn" class="px-3.5 py-1.5 bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-500 hover:to-brand-400 active:scale-95 text-white text-xs font-semibold rounded-lg shadow-sm shadow-brand-500/25 transition flex items-center gap-1.5" onclick="Editor.saveCurrentFile()">
             <i class="fa-solid fa-floppy-disk"></i>

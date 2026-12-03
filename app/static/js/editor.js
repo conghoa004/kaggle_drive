@@ -188,6 +188,7 @@ const Editor = {
 
       const ext = (data.name.split(".").pop() || "").toLowerCase();
       this.updateTabIcon(ext);
+      this.updateRunButton(data.name);
 
       const langModeEl = document.getElementById("editorLanguageMode");
       if (langModeEl) {
@@ -435,8 +436,41 @@ const Editor = {
     this.currentFileNewline = "\n";
     this.isDirty = false;
     this.updateFileFormatInfo();
+    const runBtn = document.getElementById("editorRunBtn");
+    if (runBtn) {
+      runBtn.classList.add("hidden");
+      runBtn.classList.remove("flex");
+    }
     const modal = document.getElementById("editorModal");
     if (modal) modal.classList.remove("show");
+  },
+
+  updateRunButton(fileName) {
+    const runBtn = document.getElementById("editorRunBtn");
+    if (!runBtn) return;
+    const scriptConfig = typeof App !== "undefined" && App.getRunnableScriptConfig
+      ? App.getRunnableScriptConfig(fileName)
+      : null;
+    runBtn.classList.toggle("hidden", !scriptConfig);
+    runBtn.classList.toggle("flex", Boolean(scriptConfig));
+    if (scriptConfig) {
+      runBtn.title = t(scriptConfig.labelKey);
+    }
+  },
+
+  async runCurrentFile() {
+    if (!this.currentFilePath) return;
+    if (this.isSaving) {
+      UI.toast(t("editor_saving"), "warning");
+      return;
+    }
+    if (this.isDirty) {
+      await this.saveCurrentFile();
+      if (this.isDirty) return;
+    }
+    if (typeof App !== "undefined" && App.runScriptFile) {
+      App.runScriptFile(this.currentFilePath);
+    }
   }
 };
 

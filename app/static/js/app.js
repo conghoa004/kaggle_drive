@@ -489,6 +489,23 @@ const App = {
     ) && !["xlsx", "xls"].includes(ext);
   },
 
+  getRunnableScriptConfig(itemOrName) {
+    if (!itemOrName) return null;
+    if (typeof itemOrName === "object" && itemOrName.is_dir) return null;
+    let ext = "";
+    if (typeof itemOrName === "string") {
+      const name = itemOrName.split("/").pop() || "";
+      if (name.includes(".")) ext = name.split(".").pop().toLowerCase();
+    } else {
+      ext = (itemOrName.extension || "").toLowerCase();
+    }
+    const runners = {
+      sh: { ext: "sh", labelKey: "action_run_shell_script", commandPrefix: "bash -- " },
+      py: { ext: "py", labelKey: "action_run_python_script", commandPrefix: "python3 -u -- " }
+    };
+    return runners[ext] || null;
+  },
+
   renderFiles() {
     const container = document.getElementById("fileViewContainer");
     if (!container) return;
@@ -570,6 +587,7 @@ const App = {
       const isSelected = AppState.selectedItems.has(item.path);
       const icon = UI.getIcon(item);
       const safePath = UI.inlineJsString(item.path);
+      const scriptConfig = this.getRunnableScriptConfig(item);
 
       html += `
         <tr class="${isSelected ? 'selected' : ''}" 
@@ -593,8 +611,8 @@ const App = {
               ${!item.is_dir ? `
                 <button class="table-btn-action" title="${t("action_download")}" onclick="App.downloadFile('${safePath}')"><i class="fa-solid fa-download"></i></button>
                 <button class="table-btn-action" title="${t("action_preview")}" onclick="App.previewItem('${safePath}')"><i class="fa-solid fa-eye"></i></button>
-                ${(item.extension || "").toLowerCase() === "sh" ? `
-                  <button class="table-btn-action" title="${t("action_run_shell_script")}" onclick="App.runShellScript('${safePath}')"><i class="fa-solid fa-play"></i></button>
+                ${scriptConfig ? `
+                  <button class="table-btn-action" title="${t(scriptConfig.labelKey)}" onclick="App.runScriptFile('${safePath}')"><i class="fa-solid fa-play"></i></button>
                 ` : ''}
                 ${this.isTextEditableItem(item) ? `
                   <button class="table-btn-action" title="${t("action_edit")}" onclick="Editor.openFile('${safePath}')"><i class="fa-solid fa-pen-to-square"></i></button>
@@ -1217,7 +1235,7 @@ const App = {
         const isSpreadsheet = ['spreadsheet', 'csv'].includes(item.category) || ['xlsx', 'xls', 'csv', 'tsv'].includes((item.extension || '').toLowerCase());
         const isEditable = this.isTextEditableItem(item);
         const isArchive = ['zip', 'tar', 'archive'].includes(item.category) || ['zip', 'tar', 'gz', 'bz2', 'rar'].includes((item.extension || '').toLowerCase());
-        const isShellScript = (item.extension || '').toLowerCase() === 'sh';
+        const scriptConfig = this.getRunnableScriptConfig(item);
 
         let primaryIcon = 'fa-regular fa-eye';
         let primaryLabel = t("action_preview");
@@ -1239,12 +1257,12 @@ const App = {
           primaryLabel = isXls ? t("action_view_excel") : t("action_view_csv");
         }
 
-        if (isShellScript) {
+        if (scriptConfig) {
           itemsHtml += `
-            <button class="context-menu-item" onclick="App.hideContextMenu(); App.runShellScript('${safePath}')">
+            <button class="context-menu-item" onclick="App.hideContextMenu(); App.runScriptFile('${safePath}')">
               <div class="context-item-left">
                 <span class="context-item-icon"><i class="fa-solid fa-play"></i></span>
-                <span>${t("action_run_shell_script")}</span>
+                <span>${t(scriptConfig.labelKey)}</span>
               </div>
             </button>
           `;
@@ -2043,6 +2061,7 @@ const App = {
     if (title) title.textContent = item.name;
 
     const safePath = UI.inlineJsString(path);
+    const scriptConfig = this.getRunnableScriptConfig(item);
     let actions = `
       <div style="display: flex; flex-direction: column; gap: 8px;">
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
@@ -2059,9 +2078,9 @@ const App = {
           </button>
         ` : ""}
         ${!item.is_dir ? `
-          ${(item.extension || "").toLowerCase() === "sh" ? `
-            <button class="btn-secondary" style="text-align: left;" onclick="UI.closeModal('itemActionsModal'); App.runShellScript('${safePath}')">
-              <i class="fa-solid fa-play"></i> ${t("action_run_shell_script")}
+          ${scriptConfig ? `
+            <button class="btn-secondary" style="text-align: left;" onclick="UI.closeModal('itemActionsModal'); App.runScriptFile('${safePath}')">
+              <i class="fa-solid fa-play"></i> ${t(scriptConfig.labelKey)}
             </button>
           ` : ''}
           <button class="btn-secondary" style="text-align: left;" onclick="UI.closeModal('itemActionsModal'); App.downloadFile('${safePath}')">
@@ -3602,13 +3621,14 @@ const App = {
     }
   },
 
-  runShellScript(path) {
+  runScriptFile(path) {
     const normalizedPath = String(path || "");
     const scriptParts = normalizedPath.split("/").filter(part => part && part !== ".");
     if (!scriptParts.length || scriptParts.includes("..")) return;
 
     const scriptName = scriptParts.pop();
-    if (!scriptName.toLowerCase().endsWith(".sh")) return;
+    const scriptConfig = this.getRunnableScriptConfig(scriptName);
+    if (!scriptConfig) return;
 
     const tab = this.openTerminalModal(scriptParts.join("/"));
     if (!tab) return;
@@ -3624,7 +3644,15 @@ const App = {
       scriptName
     ].join("/");
     const quotedPath = "'" + relativePath.replace(/'/g, "'\\''") + "'";
-    this.runTerminalCommand("bash -- " + quotedPath, tab);
+    this.runTerminalCommand(scriptConfig.commandPrefix + quotedPath, tab);
+  },
+
+  runShellScript(path) {
+    this.runScriptFile(path);
+  },
+
+  runPythonScript(path) {
+    this.runScriptFile(path);
   },
 
   runTerminalCommand(command, tab = this.getActiveTerminalTab()) {
