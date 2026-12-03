@@ -1,3 +1,4 @@
+import os
 import platform
 import posixpath
 import re
@@ -130,6 +131,39 @@ class CodeServerService:
     def is_running(self):
         return bool(self.process and self.process.poll() is None)
 
+    def ensure_workdir(self) -> Path:
+        """Ensure the code-server workdir exists and has default services copied."""
+        workdir = settings.CODE_SERVER_WORKDIR.expanduser()
+        workdir.mkdir(parents=True, exist_ok=True)
+        workdir = workdir.resolve()
+
+        source_services = Path(__file__).resolve().parent.parent.parent / "services"
+        target_services = (workdir / "services").resolve()
+        if (
+            source_services.is_dir()
+            and source_services.resolve() != target_services
+            and source_services.resolve() not in target_services.parents
+        ):
+            self._copy_missing_tree(source_services, target_services)
+        return workdir
+
+    @staticmethod
+    def _copy_missing_tree(source_dir: Path, target_dir: Path) -> None:
+        """Copy bundled files into target_dir without overwriting existing files."""
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for root, dirs, files in os.walk(source_dir):
+            dirs[:] = [name for name in dirs if name != "__pycache__"]
+            rel_path = Path(root).relative_to(source_dir)
+            dest_root = target_dir / rel_path
+            dest_root.mkdir(parents=True, exist_ok=True)
+            for filename in files:
+                if filename.endswith(".pyc"):
+                    continue
+                src_file = Path(root) / filename
+                dst_file = dest_root / filename
+                if src_file.is_file() and not dst_file.exists():
+                    shutil.copy2(src_file, dst_file)
+
     def start(self):
         if not settings.CODE_SERVER_ENABLED:
             return False
@@ -141,10 +175,8 @@ class CodeServerService:
             if listener.connect_ex(("127.0.0.1", settings.CODE_SERVER_PORT)) == 0:
                 raise RuntimeError(f"CODE_SERVER_PORT {settings.CODE_SERVER_PORT} is already in use.")
 
+        workdir = self.ensure_workdir()
         self.binary = self.ensure_binary()
-        workdir = settings.CODE_SERVER_WORKDIR.expanduser()
-        workdir.mkdir(parents=True, exist_ok=True)
-        workdir = workdir.resolve()
         settings.CODE_SERVER_DIR.mkdir(parents=True, exist_ok=True)
         self.log_handle = open(settings.CODE_SERVER_DIR / "code-server.log", "a", encoding="utf-8")
         command = [

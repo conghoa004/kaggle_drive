@@ -69,10 +69,27 @@ class CodeServerServiceTests(unittest.TestCase):
 
             self.assertTrue(started)
             self.assertTrue(target_workdir.is_dir())
+            self.assertTrue((target_workdir / "services" / "video2x" / "install.sh").is_file())
             expected_workdir = str(target_workdir.resolve())
             cmd, kwargs = popen_mock.call_args[0][0], popen_mock.call_args[1]
             self.assertEqual(cmd[-1], expected_workdir)
             self.assertEqual(kwargs["cwd"], expected_workdir)
+
+    def test_ensure_workdir_copies_services_without_overwriting_existing_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target_workdir = Path(tmp) / "workspaces"
+            existing_file = target_workdir / "services" / "video2x" / "install.sh"
+            existing_file.parent.mkdir(parents=True, exist_ok=True)
+            existing_file.write_text("# custom user edit\n", encoding="utf-8")
+
+            settings.CODE_SERVER_WORKDIR = target_workdir
+            service = CodeServerService()
+            resolved = service.ensure_workdir()
+
+            self.assertEqual(resolved, target_workdir.resolve())
+            self.assertEqual(existing_file.read_text(encoding="utf-8"), "# custom user edit\n")
+            self.assertTrue((target_workdir / "services" / "coder" / "install.sh").is_file())
+            self.assertFalse(any(p.name == "__pycache__" for p in (target_workdir / "services").rglob("*")))
 
 
 if __name__ == "__main__":
