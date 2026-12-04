@@ -24,7 +24,6 @@ const App = {
   clipboardPasteInProgress: false,
   directoryLoadSequence: 0,
   pinnedFolderStorageKey: "kaggle_drive_pinned_folders",
-  dismissedDefaultPinsStorageKey: "kaggle_drive_dismissed_default_pins",
 
   init() {
     I18n.init();
@@ -202,47 +201,20 @@ const App = {
     } catch (_) {}
   },
 
-  loadDismissedDefaultPins() {
-    let saved = [];
-    try {
-      saved = JSON.parse(localStorage.getItem(this.dismissedDefaultPinsStorageKey) || "[]");
-    } catch (_) {}
-    return new Set(
-      Array.isArray(saved)
-        ? saved
-          .filter(path => typeof path === "string")
-          .map(path => path.split("/").filter(Boolean).join("/"))
-          .filter(Boolean)
-        : []
-    );
-  },
-
-  updateDismissedDefaultPin(folderPath, dismissed) {
+  togglePinByPath(folderPath) {
     const path = String(folderPath || "").split("/").filter(Boolean).join("/");
     if (!path) return;
-    const set = this.loadDismissedDefaultPins();
-    if (dismissed) set.add(path);
-    else set.delete(path);
-    try {
-      localStorage.setItem(this.dismissedDefaultPinsStorageKey, JSON.stringify([...set]));
-    } catch (_) {}
-  },
-
-  applyDefaultPinnedFolders(defaultPaths) {
-    if (!Array.isArray(defaultPaths) || !defaultPaths.length) return;
-    const dismissed = this.loadDismissedDefaultPins();
-    let changed = false;
-    defaultPaths.forEach(rawPath => {
-      if (typeof rawPath !== "string") return;
-      const path = rawPath.split("/").filter(Boolean).join("/");
-      if (!path || dismissed.has(path) || AppState.pinnedFolders.includes(path)) return;
+    const name = path.split("/").pop();
+    const index = AppState.pinnedFolders.indexOf(path);
+    if (index >= 0) {
+      AppState.pinnedFolders.splice(index, 1);
+      UI.toast(t("folder_unpinned_toast", { name }), "info");
+    } else {
       AppState.pinnedFolders.push(path);
-      changed = true;
-    });
-    if (changed) {
-      this.persistPinnedFolders();
-      this.renderPinnedFolders();
+      UI.toast(t("folder_pinned_toast", { name }), "success");
     }
+    this.persistPinnedFolders();
+    this.renderPinnedFolders();
   },
 
   toggleFolderPin(folderPath) {
@@ -250,19 +222,40 @@ const App = {
     if (!path) return;
     const item = AppState.files.find(file => file.path === path);
     if (!item || !item.is_dir) return;
-    const name = path.split("/").pop();
-    const index = AppState.pinnedFolders.indexOf(path);
-    if (index >= 0) {
-      AppState.pinnedFolders.splice(index, 1);
-      this.updateDismissedDefaultPin(path, true);
-      UI.toast(t("folder_unpinned_toast", { name }), "info");
-    } else {
-      AppState.pinnedFolders.push(path);
-      this.updateDismissedDefaultPin(path, false);
-      UI.toast(t("folder_pinned_toast", { name }), "success");
+    this.togglePinByPath(path);
+  },
+
+  getToolbarPinTarget() {
+    if (AppState.selectedItems.size === 1) {
+      const selectedPath = Array.from(AppState.selectedItems)[0];
+      const selectedItem = AppState.files.find(file => file.path === selectedPath);
+      if (selectedItem && selectedItem.is_dir) {
+        return selectedItem.path;
+      }
     }
-    this.persistPinnedFolders();
-    this.renderPinnedFolders();
+    return String(AppState.currentPath || "").split("/").filter(Boolean).join("/");
+  },
+
+  toggleToolbarFolderPin() {
+    const targetPath = this.getToolbarPinTarget();
+    if (!targetPath) return;
+    this.togglePinByPath(targetPath);
+  },
+
+  updatePinToolbarButton() {
+    const button = document.getElementById("btnPinFolderToolbar");
+    const label = document.getElementById("btnPinFolderToolbarLabel");
+    if (!button) return;
+
+    const targetPath = this.getToolbarPinTarget();
+    const isPinned = Boolean(targetPath && AppState.pinnedFolders.includes(targetPath));
+    button.disabled = !targetPath;
+    button.classList.toggle("is-pinned", isPinned);
+
+    const textKey = isPinned ? "unpin_folder" : "pin_folder";
+    const text = t(textKey);
+    button.title = targetPath ? `${text}: ${targetPath.split("/").pop()}` : text;
+    if (label) label.textContent = text;
   },
 
   unpinFolder(folderPath) {
@@ -270,7 +263,6 @@ const App = {
     const index = AppState.pinnedFolders.indexOf(path);
     if (index < 0) return;
     AppState.pinnedFolders.splice(index, 1);
-    this.updateDismissedDefaultPin(path, true);
     this.persistPinnedFolders();
     this.renderPinnedFolders();
   },
@@ -286,6 +278,7 @@ const App = {
     section.classList.toggle("hidden", !AppState.pinnedFolders.length);
     if (!AppState.pinnedFolders.length) {
       container.innerHTML = "";
+      this.updatePinToolbarButton();
       return;
     }
 
@@ -302,6 +295,7 @@ const App = {
           '<i class="fa-solid fa-xmark"></i>' +
         "</button></div>";
     }).join("");
+    this.updatePinToolbarButton();
   },
 
 
@@ -320,13 +314,7 @@ const App = {
     if (serverAuth === "1") {
       this.showAppView({ authenticated: true, username: serverUser || "admin" });
       // Validate session in background without UI flicker
-      API.getMe()
-        .then(data => {
-          if (data && Array.isArray(data.default_pinned_folders)) {
-            this.applyDefaultPinnedFolders(data.default_pinned_folders);
-          }
-        })
-        .catch(() => this.showLoginView());
+      API.getMe().catch(() => this.showLoginView());
       return;
     }
 
@@ -388,9 +376,6 @@ const App = {
     }
 
     this.loadPinnedFolders();
-    if (userData && Array.isArray(userData.default_pinned_folders)) {
-      this.applyDefaultPinnedFolders(userData.default_pinned_folders);
-    }
     this.restoreTerminalSessions();
 
     const savedNavigation = localStorage.getItem("kaggle_drive_active_navigation");
@@ -421,8 +406,8 @@ const App = {
     btn.textContent = t("authenticating");
 
     try {
-      const data = await API.login(username, password);
-      this.showAppView({ username, ...(data || {}) });
+      await API.login(username, password);
+      this.showAppView({ username });
     } catch (err) {
       errorEl.textContent = err.message || t("login_fail_error");
     } finally {
@@ -1557,6 +1542,7 @@ const App = {
   },
 
   updateSelectionBar() {
+    this.updatePinToolbarButton();
     const bar = document.getElementById("selectionBar");
     const countEl = document.getElementById("selectedCountText");
     if (!bar) return;

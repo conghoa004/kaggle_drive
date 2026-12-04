@@ -5,7 +5,6 @@ from app.security import (
     LOGIN_LOCKOUT_MESSAGE,
     check_login_rate_limit,
     clear_login_failures,
-    get_default_pinned_folders,
     record_login_failure,
     require_auth,
     verify_credentials,
@@ -44,8 +43,7 @@ async def login(request: Request, payload: LoginRequest):
     return {
         "status": "success",
         "message": "Đăng nhập thành công.",
-        "username": payload.username.strip(),
-        "default_pinned_folders": get_default_pinned_folders(),
+        "username": payload.username.strip()
     }
 
 
@@ -64,7 +62,6 @@ async def get_current_user(request: Request):
         "authenticated": True,
         "username": request.session.get("username", settings.USERNAME),
         "root_dir": str(settings.ROOT_DIR),
-        "default_lang": settings.DEFAULT_LANG,
-        "default_pinned_folders": get_default_pinned_folders(),
+        "default_lang": settings.DEFAULT_LANG
     }
 
