@@ -161,7 +161,7 @@ const I18n = {
       more_options: "Tùy chọn khác",
 
       // Drag and Drop
-      drag_drop_title: "Thả tệp vào đây để tải lên",
+      drag_drop_title: "Thả tệp hoặc thư mục vào đây để tải lên",
       drag_drop_desc: "Tệp sẽ được lưu trực tiếp vào thư mục hiện tại",
 
       // Upload Progress
@@ -170,6 +170,7 @@ const I18n = {
       upload_success: "Đã tải lên thành công {count} tệp!",
       upload_success_skipped: "Đã tải {uploaded} tệp, bỏ qua {skipped} tệp trùng tên.",
       upload_busy: "Đang có tiến trình tải lên khác. Vui lòng chờ.",
+      upload_queued: "Đã thêm {count} tệp vào hàng đợi tải lên ({queued} đợt đang chờ).",
       upload_cancel_button: "Hủy",
       upload_canceling: "Đang hủy...",
       upload_cancelled: "Đã dừng tải lên. Các tệp đã tải xong vẫn được giữ lại.",
@@ -529,7 +530,7 @@ const I18n = {
       more_options: "More options",
 
       // Drag and Drop
-      drag_drop_title: "Drop files here to upload",
+      drag_drop_title: "Drop files or folders here to upload",
       drag_drop_desc: "Files will be saved directly into current folder",
 
       // Upload Progress
@@ -538,6 +539,7 @@ const I18n = {
       upload_success: "Successfully uploaded {count} file(s)!",
       upload_success_skipped: "Uploaded {uploaded} file(s), skipped {skipped} existing file(s).",
       upload_busy: "Another upload is already in progress. Please wait.",
+      upload_queued: "Added {count} file(s) to the upload queue ({queued} pending).",
       upload_cancel_button: "Cancel",
       upload_canceling: "Canceling...",
       upload_cancelled: "Upload stopped. Files already completed are kept.",
@@ -897,7 +899,7 @@ const I18n = {
       more_options: "更多选项",
 
       // Drag and Drop
-      drag_drop_title: "将文件拖放到此处上传",
+      drag_drop_title: "将文件或文件夹拖放到此处上传",
       drag_drop_desc: "文件将直接保存到当前文件夹",
 
       // Upload Progress
@@ -906,6 +908,7 @@ const I18n = {
       upload_success: "成功上传 {count} 个文件！",
       upload_success_skipped: "已上传 {uploaded} 个文件，跳过 {skipped} 个重名文件。",
       upload_busy: "已有文件正在上传中，请稍候。",
+      upload_queued: "已将 {count} 个文件加入上传队列（{queued} 批等待中）。",
       upload_cancel_button: "取消",
       upload_canceling: "正在取消...",
       upload_cancelled: "上传已停止。已完成的文件会保留。",

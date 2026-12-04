@@ -8,6 +8,7 @@ const Uploader = {
   activeXhr: null,
   awaitingOverwriteConfirmation: false,
   activeChunkUploads: [],
+  uploadQueue: [],
 
   cancellationError() {
     const error = new Error(t("upload_cancelled"));
@@ -22,6 +23,7 @@ const Uploader = {
   cancelUpload() {
     if (!this.isUploading || this.cancelRequested) return;
     this.cancelRequested = true;
+    this.uploadQueue = [];
 
     const button = document.getElementById("uploadCancelButton");
     if (button) {
@@ -123,18 +125,120 @@ const Uploader = {
       e.preventDefault();
     });
 
-    window.addEventListener("drop", (e) => {
-      const files = e.dataTransfer && e.dataTransfer.files;
-      if (!files || files.length === 0) return;
+    window.addEventListener("drop", async (e) => {
+      const items = e.dataTransfer && e.dataTransfer.items
+        ? Array.from(e.dataTransfer.items)
+        : [];
+      const fallbackFiles = e.dataTransfer && e.dataTransfer.files
+        ? Array.from(e.dataTransfer.files)
+        : [];
+      if (!items.length && !fallbackFiles.length) return;
 
       e.preventDefault();
       dragCounter = 0;
       if (overlay) overlay.classList.remove("active");
 
-      if (isStorageView()) {
-        this.uploadFilesList(Array.from(files));
+      if (!isStorageView()) return;
+
+      const dropTargetPath = String(AppState.currentPath || "");
+      const entries = items
+        .map(item => (typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null))
+        .filter(Boolean);
+      const droppedItems = await this.collectDroppedItems(entries, fallbackFiles);
+      if (droppedItems.length > 0) {
+        this.uploadFilesList(droppedItems, dropTargetPath);
       }
     });
+  },
+
+  readFileEntry(fileEntry) {
+    return new Promise((resolve, reject) => {
+      fileEntry.file(resolve, reject);
+    });
+  },
+
+  readDirectoryBatch(reader) {
+    return new Promise((resolve, reject) => {
+      reader.readEntries(resolve, reject);
+    });
+  },
+
+  async collectEntryFiles(entry, prefix = "", output = []) {
+    if (!entry) return output;
+    if (entry.isFile) {
+      const file = await this.readFileEntry(entry);
+      const relativePath = prefix ? `${prefix}/${file.name}` : file.name;
+      output.push({ file, relativePath });
+      return output;
+    }
+    if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+      while (true) {
+        const batch = await this.readDirectoryBatch(reader);
+        if (!batch || !batch.length) break;
+        for (const child of batch) {
+          await this.collectEntryFiles(child, nextPrefix, output);
+        }
+      }
+    }
+    return output;
+  },
+
+  async collectDroppedItems(entries, fallbackFiles) {
+    if (entries && entries.length > 0) {
+      const collected = [];
+      let sawDirectory = false;
+      for (const entry of entries) {
+        if (entry.isDirectory) sawDirectory = true;
+        try {
+          await this.collectEntryFiles(entry, "", collected);
+        } catch (err) {
+          console.warn("Could not read dropped entry:", err);
+        }
+      }
+      if (collected.length > 0 || sawDirectory) {
+        return collected;
+      }
+    }
+    return (fallbackFiles || []).map(file => ({
+      file,
+      relativePath: file.webkitRelativePath || file.name
+    }));
+  },
+
+  normalizeUploadItems(items) {
+    return (items || [])
+      .map(entry => {
+        if (entry && entry.file) {
+          return {
+            file: entry.file,
+            relativePath: entry.relativePath || entry.file.webkitRelativePath || entry.file.name
+          };
+        }
+        if (entry) {
+          return {
+            file: entry,
+            relativePath: entry.webkitRelativePath || entry.name
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  },
+
+  async checkUploadConflictsBatched(targetPath, relativePaths) {
+    const conflicts = [];
+    const batchSize = 1000;
+    for (let index = 0; index < relativePaths.length; index += batchSize) {
+      this.throwIfCancelled();
+      const batch = relativePaths.slice(index, index + batchSize);
+      const response = await API.checkUploadConflicts(targetPath, batch);
+      if (response && Array.isArray(response.conflicts)) {
+        conflicts.push(...response.conflicts);
+      }
+    }
+    return { conflicts: [...new Set(conflicts)] };
   },
 
   setupFileInputs() {
@@ -173,10 +277,19 @@ const Uploader = {
     return error;
   },
 
-  async uploadFilesList(files) {
-    if (!files.length) return;
+  async uploadFilesList(rawItems, targetPathOverride = null) {
+    const normalizedItems = this.normalizeUploadItems(rawItems);
+    if (!normalizedItems.length) return;
+    const requestedTargetPath = targetPathOverride !== null
+      ? String(targetPathOverride)
+      : String(AppState.currentPath || "");
+
     if (this.isUploading) {
-      UI.toast(t("upload_busy"), "warning");
+      this.uploadQueue.push({ items: normalizedItems, targetPath: requestedTargetPath });
+      UI.toast(
+        t("upload_queued", { count: normalizedItems.length, queued: this.uploadQueue.length }),
+        "info"
+      );
       return;
     }
 
@@ -186,7 +299,34 @@ const Uploader = {
     this.awaitingOverwriteConfirmation = false;
     this.activeChunkUploads = [];
     this.showProgress();
-    const targetPath = String(AppState.currentPath || "");
+
+    try {
+      let currentBatch = { items: normalizedItems, targetPath: requestedTargetPath };
+      while (currentBatch) {
+        await this.processUploadBatch(currentBatch.items, currentBatch.targetPath);
+        if (this.cancelRequested) break;
+        currentBatch = this.uploadQueue.shift() || null;
+      }
+    } catch (error) {
+      if (this.cancelRequested || (error && error.name === "AbortError")) {
+        this.uploadQueue = [];
+        UI.toast(t("upload_cancelled"), "info");
+        return;
+      }
+      const errorMsg = error && error.message ? error.message : t("upload_error");
+      UI.toast(errorMsg, "error");
+      throw error;
+    } finally {
+      this.isUploading = false;
+      this.activeXhr = null;
+      this.awaitingOverwriteConfirmation = false;
+      this.activeChunkUploads = [];
+      this.uploadQueue = [];
+      this.hideProgress();
+    }
+  },
+
+  async processUploadBatch(files, targetPath = "") {
     const refreshTargetView = () => {
       if (AppState.currentPath === targetPath) {
         App.loadDirectory(targetPath, false);
@@ -205,7 +345,7 @@ const Uploader = {
     const destinationFor = relativePath => normalizePath(
       [targetPath, relativePath].filter(Boolean).join("/")
     );
-    const relativePathFor = file => file.webkitRelativePath || file.name;
+    const relativePathFor = item => item.relativePath || item.file.webkitRelativePath || item.file.name;
     let uploadAttempted = false;
 
     const chooseConflicts = async (paths, count = paths.length) => {
@@ -255,7 +395,7 @@ const Uploader = {
       if (fileListText) fileListText.textContent = t("upload_preparing", { count: files.length });
 
       const relativePaths = files.map(relativePathFor);
-      const initialCheck = await API.checkUploadConflicts(
+      const initialCheck = await this.checkUploadConflictsBatched(
         targetPath, relativePaths
       );
       this.throwIfCancelled();
@@ -270,8 +410,8 @@ const Uploader = {
 
       let retries = 0;
       while (true) {
-        const uploadFiles = files.filter(file =>
-          !skipPaths.has(destinationFor(relativePathFor(file)))
+        const uploadFiles = files.filter(item =>
+          !skipPaths.has(destinationFor(relativePathFor(item)))
         );
         if (!uploadFiles.length) {
           UI.toast(t("upload_success_skipped", {
@@ -281,7 +421,7 @@ const Uploader = {
           return;
         }
 
-        const totalBytes = uploadFiles.reduce((sum, file) => sum + file.size, 0);
+        const totalBytes = uploadFiles.reduce((sum, item) => sum + item.file.size, 0);
         if (progressBar) progressBar.style.width = "0%";
         if (progressText) progressText.textContent = "0%";
         if (fileListText) {
@@ -305,7 +445,7 @@ const Uploader = {
           }
           if (++retries > 10) throw error;
 
-          const latest = await API.checkUploadConflicts(
+          const latest = await this.checkUploadConflictsBatched(
             targetPath,
             uploadFiles.map(relativePathFor)
           );
@@ -337,21 +477,8 @@ const Uploader = {
       refreshTargetView();
       App.refreshSystemStats();
     } catch (error) {
-      if (this.cancelRequested || (error && error.name === "AbortError")) {
-        if (uploadAttempted) refreshTargetView();
-        UI.toast(t("upload_cancelled"), "info");
-        return;
-      }
-      const errorMsg = error && error.message ? error.message : t("upload_error");
-      UI.toast(errorMsg, "error");
       if (uploadAttempted) refreshTargetView();
       throw error;
-    } finally {
-      this.isUploading = false;
-      this.activeXhr = null;
-      this.awaitingOverwriteConfirmation = false;
-      this.activeChunkUploads = [];
-      this.hideProgress();
     }
   },
 
@@ -363,9 +490,9 @@ const Uploader = {
     formData.append("overwrite", "false");
     overwritePaths.forEach(path => formData.append("overwrite_paths", path));
     skipPaths.forEach(path => formData.append("skip_paths", path));
-    files.forEach(file => {
+    this.normalizeUploadItems(files).forEach(({ file, relativePath }) => {
       formData.append("files", file);
-      formData.append("relative_paths", file.webkitRelativePath || "");
+      formData.append("relative_paths", relativePath || "");
     });
 
     return new Promise((resolve, reject) => {
@@ -413,7 +540,8 @@ const Uploader = {
     const chunkSize = 8 * 1024 * 1024;
     let completedBytes = 0;
 
-    for (const file of files) {
+    for (const item of this.normalizeUploadItems(files)) {
+      const file = item.file;
       this.throwIfCancelled();
       const uploadId = (window.crypto && typeof window.crypto.randomUUID === "function")
         ? window.crypto.randomUUID()
@@ -425,7 +553,7 @@ const Uploader = {
       let offset = 0;
       const uploadRecord = {
         upload_id: uploadId,
-        relative_path: file.webkitRelativePath || file.name,
+        relative_path: item.relativePath || file.webkitRelativePath || file.name,
         target_path: targetPath
       };
       this.activeChunkUploads.push(uploadRecord);
@@ -448,9 +576,10 @@ const Uploader = {
             .split("/")
             .filter(part => part && part !== ".")
             .join("/");
-          formData.append("overwrite", String(overwritePaths.has(destination)));
-          overwritePaths.forEach(path => formData.append("overwrite_paths", path));
-          skipPaths.forEach(path => formData.append("skip_paths", path));
+          const shouldOverwrite = overwritePaths.has(destination);
+          formData.append("overwrite", String(shouldOverwrite));
+          if (shouldOverwrite) formData.append("overwrite_paths", destination);
+          if (skipPaths.has(destination)) formData.append("skip_paths", destination);
           formData.append("chunk", blob, "chunk.bin");
 
           const chunkResult = await new Promise((resolve, reject) => {
