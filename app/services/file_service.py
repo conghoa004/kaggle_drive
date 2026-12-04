@@ -662,6 +662,11 @@ class FileService:
     ) -> Dict[str, Any]:
         """Save edited text atomically within the configured byte limit."""
         file_path = get_safe_path(rel_path, must_exist=False)
+        if file_path.is_dir():
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot overwrite an existing directory with a file.",
+            )
         if encoding not in {"utf-8", "latin-1"}:
             raise HTTPException(status_code=400, detail="Unsupported text encoding.")
         if newline not in {"\n", "\r\n", "\r"}:

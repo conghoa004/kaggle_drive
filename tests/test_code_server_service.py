@@ -69,7 +69,7 @@ class CodeServerServiceTests(unittest.TestCase):
 
             self.assertTrue(started)
             self.assertTrue(target_workdir.is_dir())
-            self.assertTrue((target_workdir / "services" / "video2x" / "install.sh").is_file())
+            self.assertTrue((target_workdir / "services" / "ssh" / "install_ssh.sh").is_file())
             expected_workdir = str(target_workdir.resolve())
             cmd, kwargs = popen_mock.call_args[0][0], popen_mock.call_args[1]
             self.assertEqual(cmd[-1], expected_workdir)
@@ -77,7 +77,8 @@ class CodeServerServiceTests(unittest.TestCase):
 
     def test_ensure_workdir_copies_services_without_overwriting_existing_files(self):
         with tempfile.TemporaryDirectory() as tmp:
-            target_workdir = Path(tmp) / "workspaces"
+            tmp_path = Path(tmp)
+            target_workdir = tmp_path / "workspaces"
             existing_file = target_workdir / "services" / "video2x" / "install.sh"
             existing_file.parent.mkdir(parents=True, exist_ok=True)
             existing_file.write_text("# custom user edit\n", encoding="utf-8")
@@ -88,8 +89,31 @@ class CodeServerServiceTests(unittest.TestCase):
 
             self.assertEqual(resolved, target_workdir.resolve())
             self.assertEqual(existing_file.read_text(encoding="utf-8"), "# custom user edit\n")
-            self.assertTrue((target_workdir / "services" / "coder" / "install.sh").is_file())
+            source_services = Path(__file__).resolve().parent.parent / "services"
+            for src_file in source_services.rglob("*"):
+                if src_file.is_file() and "__pycache__" not in src_file.parts and not src_file.name.endswith(".pyc"):
+                    rel = src_file.relative_to(source_services)
+                    self.assertTrue((target_workdir / "services" / rel).is_file(), f"Missing copied file: {rel}")
             self.assertFalse(any(p.name == "__pycache__" for p in (target_workdir / "services").rglob("*")))
+
+    def test_copy_missing_tree_skips_pycache_and_preserves_existing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src = tmp_path / "src_services"
+            dst = tmp_path / "dst_services"
+            (src / "demo" / "__pycache__").mkdir(parents=True)
+            (src / "demo" / "__pycache__" / "mod.pyc").write_bytes(b"pyc")
+            (src / "demo" / "run.py").write_text("print('new')\n", encoding="utf-8")
+            (src / "demo" / "extra.sh").write_text("echo ok\n", encoding="utf-8")
+
+            (dst / "demo").mkdir(parents=True)
+            (dst / "demo" / "run.py").write_text("print('custom')\n", encoding="utf-8")
+
+            CodeServerService._copy_missing_tree(src, dst)
+
+            self.assertEqual((dst / "demo" / "run.py").read_text(encoding="utf-8"), "print('custom')\n")
+            self.assertEqual((dst / "demo" / "extra.sh").read_text(encoding="utf-8"), "echo ok\n")
+            self.assertFalse((dst / "demo" / "__pycache__").exists())
 
 
 if __name__ == "__main__":

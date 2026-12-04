@@ -79,6 +79,14 @@ except ImportError:
     responses_mock.StreamingResponse = StreamingResponse
     responses_mock.RedirectResponse = RedirectResponse
     sys.modules["fastapi.responses"] = responses_mock
+
+try:
+    import dotenv  # noqa: F401
+except ImportError:
+    dotenv_mock = types.ModuleType("dotenv")
+    dotenv_mock.load_dotenv = lambda *a, **kw: False
+    sys.modules["dotenv"] = dotenv_mock
+
 from app.config import settings
 from app.security import get_safe_path, verify_credentials
 from app.services.file_service import FileService
@@ -464,6 +472,12 @@ class TestKaggleCloudDrive(unittest.TestCase):
              patch("app.services.port_service.psutil.CONN_LISTEN", "LISTEN"):
             ports = PortManager._listening_ports()
         self.assertTrue(any(p["port"] == 5173 for p in ports))
+
+    def test_write_text_file_rejects_existing_directory(self):
+        FileService.create_directory("existing_dir")
+        with self.assertRaises(HTTPException) as ctx:
+            FileService.write_text_file("existing_dir", "hello")
+        self.assertEqual(ctx.exception.status_code, 409)
 
 
 if __name__ == "__main__":

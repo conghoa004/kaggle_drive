@@ -28,6 +28,9 @@ def ensure_dependencies():
         "pydantic>=2.9.0": "pydantic",
         "python-dotenv>=1.0.1": "dotenv",
         "psutil>=6.0.0": "psutil",
+        "httpx>=0.27.0": "httpx",
+        "websockets>=14.0": "websockets",
+        "rarfile>=4.1": "rarfile",
     }
     missing_packages = []
     for pkg_spec, mod_name in package_specs.items():
