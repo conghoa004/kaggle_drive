@@ -88,7 +88,7 @@ except ImportError:
     sys.modules["dotenv"] = dotenv_mock
 
 from app.config import settings
-from app.security import get_safe_path, verify_credentials
+from app.security import get_default_pinned_folders, get_safe_path, verify_credentials
 from app.services.file_service import FileService
 from app.services.system_service import SystemService
 
@@ -478,6 +478,26 @@ class TestKaggleCloudDrive(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             FileService.write_text_file("existing_dir", "hello")
         self.assertEqual(ctx.exception.status_code, 409)
+
+    def test_default_pinned_folders_includes_project_services_when_in_root(self):
+        orig_root = settings.ROOT_DIR
+        orig_workdir = settings.CODE_SERVER_WORKDIR
+        try:
+            project_root = Path(__file__).resolve().parent.parent
+            settings.ROOT_DIR = project_root
+            self.assertEqual(get_default_pinned_folders(), ["services"])
+
+            settings.ROOT_DIR = project_root.parent
+            expected_rel = f"{project_root.name}/services"
+            self.assertEqual(get_default_pinned_folders(), [expected_rel])
+
+            with tempfile.TemporaryDirectory() as isolated:
+                settings.ROOT_DIR = Path(isolated)
+                settings.CODE_SERVER_WORKDIR = Path(isolated) / "missing_ws"
+                self.assertEqual(get_default_pinned_folders(), [])
+        finally:
+            settings.ROOT_DIR = orig_root
+            settings.CODE_SERVER_WORKDIR = orig_workdir
 
 
 if __name__ == "__main__":

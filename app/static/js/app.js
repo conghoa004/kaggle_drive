@@ -24,6 +24,7 @@ const App = {
   clipboardPasteInProgress: false,
   directoryLoadSequence: 0,
   pinnedFolderStorageKey: "kaggle_drive_pinned_folders",
+  dismissedDefaultPinsStorageKey: "kaggle_drive_dismissed_default_pins",
 
   init() {
     I18n.init();
@@ -201,6 +202,49 @@ const App = {
     } catch (_) {}
   },
 
+  loadDismissedDefaultPins() {
+    let saved = [];
+    try {
+      saved = JSON.parse(localStorage.getItem(this.dismissedDefaultPinsStorageKey) || "[]");
+    } catch (_) {}
+    return new Set(
+      Array.isArray(saved)
+        ? saved
+          .filter(path => typeof path === "string")
+          .map(path => path.split("/").filter(Boolean).join("/"))
+          .filter(Boolean)
+        : []
+    );
+  },
+
+  updateDismissedDefaultPin(folderPath, dismissed) {
+    const path = String(folderPath || "").split("/").filter(Boolean).join("/");
+    if (!path) return;
+    const set = this.loadDismissedDefaultPins();
+    if (dismissed) set.add(path);
+    else set.delete(path);
+    try {
+      localStorage.setItem(this.dismissedDefaultPinsStorageKey, JSON.stringify([...set]));
+    } catch (_) {}
+  },
+
+  applyDefaultPinnedFolders(defaultPaths) {
+    if (!Array.isArray(defaultPaths) || !defaultPaths.length) return;
+    const dismissed = this.loadDismissedDefaultPins();
+    let changed = false;
+    defaultPaths.forEach(rawPath => {
+      if (typeof rawPath !== "string") return;
+      const path = rawPath.split("/").filter(Boolean).join("/");
+      if (!path || dismissed.has(path) || AppState.pinnedFolders.includes(path)) return;
+      AppState.pinnedFolders.push(path);
+      changed = true;
+    });
+    if (changed) {
+      this.persistPinnedFolders();
+      this.renderPinnedFolders();
+    }
+  },
+
   toggleFolderPin(folderPath) {
     const path = String(folderPath || "").split("/").filter(Boolean).join("/");
     if (!path) return;
@@ -210,9 +254,11 @@ const App = {
     const index = AppState.pinnedFolders.indexOf(path);
     if (index >= 0) {
       AppState.pinnedFolders.splice(index, 1);
+      this.updateDismissedDefaultPin(path, true);
       UI.toast(t("folder_unpinned_toast", { name }), "info");
     } else {
       AppState.pinnedFolders.push(path);
+      this.updateDismissedDefaultPin(path, false);
       UI.toast(t("folder_pinned_toast", { name }), "success");
     }
     this.persistPinnedFolders();
@@ -224,6 +270,7 @@ const App = {
     const index = AppState.pinnedFolders.indexOf(path);
     if (index < 0) return;
     AppState.pinnedFolders.splice(index, 1);
+    this.updateDismissedDefaultPin(path, true);
     this.persistPinnedFolders();
     this.renderPinnedFolders();
   },
@@ -273,7 +320,13 @@ const App = {
     if (serverAuth === "1") {
       this.showAppView({ authenticated: true, username: serverUser || "admin" });
       // Validate session in background without UI flicker
-      API.getMe().catch(() => this.showLoginView());
+      API.getMe()
+        .then(data => {
+          if (data && Array.isArray(data.default_pinned_folders)) {
+            this.applyDefaultPinnedFolders(data.default_pinned_folders);
+          }
+        })
+        .catch(() => this.showLoginView());
       return;
     }
 
@@ -335,6 +388,9 @@ const App = {
     }
 
     this.loadPinnedFolders();
+    if (userData && Array.isArray(userData.default_pinned_folders)) {
+      this.applyDefaultPinnedFolders(userData.default_pinned_folders);
+    }
     this.restoreTerminalSessions();
 
     const savedNavigation = localStorage.getItem("kaggle_drive_active_navigation");
@@ -365,8 +421,8 @@ const App = {
     btn.textContent = t("authenticating");
 
     try {
-      await API.login(username, password);
-      this.showAppView({ username });
+      const data = await API.login(username, password);
+      this.showAppView({ username, ...(data || {}) });
     } catch (err) {
       errorEl.textContent = err.message || t("login_fail_error");
     } finally {

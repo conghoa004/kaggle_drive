@@ -22,6 +22,27 @@ def get_root_dir() -> Path:
     return settings.ROOT_DIR
 
 
+def get_default_pinned_folders() -> list[str]:
+    """Return in-root relative paths of default folders to pin in the sidebar."""
+    root_resolved = get_root_dir().resolve()
+    project_services = (Path(__file__).resolve().parent.parent / "services").resolve()
+    candidates = [
+        project_services,
+        (settings.CODE_SERVER_WORKDIR.expanduser().resolve() / "services"),
+        (root_resolved / "services"),
+    ]
+    for candidate in candidates:
+        if not candidate.is_dir():
+            continue
+        try:
+            rel = candidate.relative_to(root_resolved).as_posix().strip("/")
+        except ValueError:
+            continue
+        if rel:
+            return [rel]
+    return []
+
+
 def _clean_relative_path(relative_path: str) -> str:
     path = relative_path or ""
     if os.name == "nt":
