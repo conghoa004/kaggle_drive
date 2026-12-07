@@ -524,10 +524,11 @@ const App = {
   isTextEditableItem(item) {
     if (!item || item.is_dir) return false;
     const ext = (item.extension || "").toLowerCase();
-    return (
-      ["code", "text", "markdown"].includes(item.category) ||
-      ["csv", "tsv"].includes(ext)
-    ) && !["xlsx", "xls"].includes(ext);
+    if (["xlsx", "xls"].includes(ext)) return false;
+    if (["code", "text", "markdown"].includes(item.category) || ["csv", "tsv"].includes(ext)) {
+      return true;
+    }
+    return item.category === "generic" && (typeof item.size !== "number" || item.size <= 10 * 1024 * 1024);
   },
 
   getRunnableScriptConfig(itemOrName) {

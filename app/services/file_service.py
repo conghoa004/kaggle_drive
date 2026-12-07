@@ -38,21 +38,106 @@ EXTENSION_CATEGORIES = {
     "mp3": "audio", "wav": "audio", "ogg": "audio", "flac": "audio",
     "m4a": "audio", "aac": "audio", "wma": "audio", "opus": "audio",
     # Code & Notebooks
-    "py": "code", "ipynb": "notebook", "js": "code", "ts": "code",
-    "html": "code", "css": "code", "json": "code", "yaml": "code",
-    "yml": "code", "toml": "code", "sh": "code", "bash": "code", "sql": "code",
-    "c": "code", "cpp": "code", "h": "code", "java": "code",
-    "rs": "code", "go": "code", "r": "code",
-    # Text & Documents
-    "txt": "text", "md": "markdown", "log": "text", "ini": "text",
-    "conf": "text", "env": "text", "pdf": "pdf",
-    # Spreadsheets & Data
+    "py": "code", "pyw": "code", "pyi": "code", "ipynb": "notebook",
+    "js": "code", "mjs": "code", "cjs": "code", "jsx": "code",
+    "ts": "code", "mts": "code", "cts": "code", "tsx": "code",
+    "vue": "code", "svelte": "code",
+    "html": "code", "htm": "code", "xhtml": "code", "xml": "code", "xsl": "code", "xslt": "code",
+    "css": "code", "scss": "code", "sass": "code", "less": "code", "styl": "code",
+    "json": "code", "jsonc": "code", "json5": "code", "jsonl": "code", "ndjson": "code",
+    "yaml": "code", "yml": "code", "toml": "code",
+    "sh": "code", "bash": "code", "zsh": "code", "fish": "code", "ksh": "code", "csh": "code",
+    "ps1": "code", "psm1": "code", "psd1": "code", "bat": "code", "cmd": "code",
+    "sql": "code", "c": "code", "cpp": "code", "cc": "code", "cxx": "code",
+    "h": "code", "hpp": "code", "hh": "code", "java": "code", "kt": "code", "kts": "code",
+    "scala": "code", "groovy": "code", "gradle": "code", "cs": "code", "fs": "code",
+    "rs": "code", "go": "code", "r": "code", "php": "code", "rb": "code", "pl": "code",
+    "pm": "code", "lua": "code", "swift": "code", "dart": "code", "ex": "code", "exs": "code",
+    "erl": "code", "hs": "code", "clj": "code", "nim": "code", "zig": "code",
+    "proto": "code", "graphql": "code", "gql": "code", "prisma": "code",
+    "tf": "code", "tfvars": "code", "hcl": "code", "cmake": "code", "dockerfile": "code",
+    "makefile": "code", "awk": "code", "sed": "code", "jinja": "code", "j2": "code",
+    # Text, Logs, Configs & Documents
+    "txt": "text", "md": "markdown", "markdown": "markdown", "mdx": "markdown",
+    "rst": "text", "adoc": "text", "asciidoc": "text", "tex": "text", "bib": "text", "org": "text",
+    "log": "text", "pid": "text", "out": "text", "err": "text", "lock": "text",
+    "ini": "text", "conf": "text", "cfg": "text", "config": "text", "cnf": "text",
+    "env": "text", "example": "text", "sample": "text", "template": "text",
+    "properties": "text", "prop": "text", "rc": "text", "reg": "text", "inf": "text",
+    "service": "text", "socket": "text", "timer": "text", "target": "text", "mount": "text", "path": "text",
+    "desktop": "text", "hosts": "text", "list": "text", "sources": "text", "repo": "text",
+    "gitignore": "text", "gitattributes": "text", "gitmodules": "text", "dockerignore": "text",
+    "editorconfig": "text", "npmignore": "text", "yarnrc": "text", "nvmrc": "text",
+    "diff": "text", "patch": "text", "srt": "text", "vtt": "text", "ass": "text", "sub": "text",
+    "m3u": "text", "m3u8": "text", "nfo": "text", "asc": "text",
+    "pem": "text", "crt": "text", "cer": "text", "csr": "text", "key": "text", "pub": "text", "ovpn": "text",
+    "pdf": "pdf",
+    # Spreadsheets & Data / Binary
     "csv": "spreadsheet", "tsv": "spreadsheet", "xlsx": "spreadsheet", "xls": "spreadsheet",
     "parquet": "data", "pkl": "data", "h5": "data", "pt": "data", "pth": "data", "bin": "data",
-    "safetensors": "data", "onnx": "data",
+    "safetensors": "data", "onnx": "data", "ckpt": "data", "npy": "data", "npz": "data",
+    "exe": "data", "dll": "data", "so": "data", "dylib": "data", "o": "data", "a": "data", "lib": "data",
+    "pyc": "data", "pyo": "data", "pyd": "data", "class": "data", "jar": "data", "war": "data",
+    "whl": "data", "egg": "data", "deb": "data", "rpm": "data", "apk": "data", "dmg": "data",
+    "iso": "data", "img": "data", "appimage": "data", "wasm": "data", "sqlite": "data", "sqlite3": "data", "db": "data",
+    "ttf": "data", "otf": "data", "woff": "data", "woff2": "data", "eot": "data",
+    "doc": "data", "docx": "data", "ppt": "data", "pptx": "data",
     # Archives
     "zip": "archive", "tar": "archive", "gz": "archive", "tgz": "archive",
-    "bz2": "archive", "rar": "archive"
+    "bz2": "archive", "xz": "archive", "7z": "archive", "rar": "archive"
+}
+
+SPECIAL_TEXT_FILENAMES = {
+    "dockerfile": "code",
+    "containerfile": "code",
+    "makefile": "code",
+    "gnumakefile": "code",
+    "cmakelists.txt": "code",
+    "rakefile": "code",
+    "gemfile": "code",
+    "pipfile": "code",
+    "podfile": "code",
+    "vagrantfile": "code",
+    "jenkinsfile": "code",
+    "procfile": "text",
+    "license": "text",
+    "licence": "text",
+    "copying": "text",
+    "authors": "text",
+    "contributors": "text",
+    "changelog": "text",
+    "readme": "text",
+    "notice": "text",
+    "todo": "text",
+    "version": "text",
+    "hosts": "text",
+    "crontab": "text",
+    "requirements": "text",
+    ".gitignore": "text",
+    ".gitattributes": "text",
+    ".gitmodules": "text",
+    ".dockerignore": "text",
+    ".editorconfig": "text",
+    ".env": "text",
+    ".bashrc": "text",
+    ".bash_profile": "text",
+    ".profile": "text",
+    ".zshrc": "text",
+    ".zprofile": "text",
+    ".vimrc": "text",
+    ".tmux.conf": "text",
+    ".htaccess": "text",
+    ".htpasswd": "text",
+    ".npmrc": "text",
+    ".yarnrc": "text",
+    ".prettierrc": "text",
+    ".eslintrc": "text",
+    ".flake8": "text",
+    ".coveragerc": "text",
+    ".pylintrc": "text",
+    ".python-version": "text",
+    ".node-version": "text",
+    ".nvmrc": "text",
 }
 
 MEDIA_MIMETYPES = {
@@ -428,9 +513,21 @@ def _unique_archive_root_names(targets: List[Path]) -> List[str]:
     return unique_names
 
 
-def get_file_category(extension: str) -> str:
-    """Determine UI category for icon and previewer."""
-    return EXTENSION_CATEGORIES.get(extension.lower(), "generic")
+def get_file_category(extension: str, filename: str = "") -> str:
+    """Determine UI category for icon, editor, and previewer."""
+    if filename:
+        lower_name = filename.lower()
+        if lower_name in SPECIAL_TEXT_FILENAMES:
+            return SPECIAL_TEXT_FILENAMES[lower_name]
+        if lower_name.startswith(".env.") or ".log." in lower_name:
+            return "text"
+        if lower_name.startswith("dockerfile."):
+            return "code"
+    if extension:
+        category = EXTENSION_CATEGORIES.get(extension.lower())
+        if category:
+            return category
+    return "generic"
 
 
 def _is_invalid_rar_error(exc: Exception) -> bool:
@@ -556,7 +653,7 @@ class FileService:
                     mtime = "-"
 
                 ext = item.suffix.lstrip(".") if not is_dir else ""
-                category = "folder" if is_dir else get_file_category(ext)
+                category = "folder" if is_dir else get_file_category(ext, item.name)
 
                 rel_item_path = _path_to_api(item.relative_to(get_root_dir()))
 
@@ -650,7 +747,7 @@ class FileService:
             "extension": ext,
             "encoding": encoding,
             "newline": newline,
-            "category": get_file_category(ext)
+            "category": get_file_category(ext, file_path.name)
         }
 
     @staticmethod

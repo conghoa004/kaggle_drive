@@ -89,7 +89,7 @@ except ImportError:
 
 from app.config import settings
 from app.security import get_safe_path, verify_credentials
-from app.services.file_service import FileService
+from app.services.file_service import FileService, get_file_category
 from app.services.system_service import SystemService
 
 
@@ -478,6 +478,24 @@ class TestKaggleCloudDrive(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx:
             FileService.write_text_file("existing_dir", "hello")
         self.assertEqual(ctx.exception.status_code, 409)
+
+    def test_text_category_and_editing_for_logs_pids_dotfiles_and_extensionless(self):
+        self.assertEqual(get_file_category("log", "server.log"), "text")
+        self.assertEqual(get_file_category("pid", "server.pid"), "text")
+        self.assertEqual(get_file_category("1", "app.log.1"), "text")
+        self.assertEqual(get_file_category("local", ".env.local"), "text")
+        self.assertEqual(get_file_category("", ".gitignore"), "text")
+        self.assertEqual(get_file_category("", "Dockerfile"), "code")
+        self.assertEqual(get_file_category("exe", "tool.exe"), "data")
+
+        FileService.write_text_file("runtime/server.pid", "12345\n")
+        FileService.write_text_file("runtime/app.log.1", "line 1\n")
+        pid_res = FileService.read_text_file("runtime/server.pid")
+        log_res = FileService.read_text_file("runtime/app.log.1")
+        self.assertEqual(pid_res["category"], "text")
+        self.assertEqual(pid_res["content"], "12345\n")
+        self.assertEqual(log_res["category"], "text")
+        self.assertEqual(log_res["content"], "line 1\n")
 
 
 if __name__ == "__main__":

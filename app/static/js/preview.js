@@ -139,7 +139,7 @@ const Previewer = {
       const path = itemOrPath;
       const name = optionalName || path.split("/").pop() || path;
       const ext = (name.split(".").pop() || "").toLowerCase();
-      const codeExts = ["py", "js", "ts", "json", "yaml", "yml", "toml", "html", "css", "sh", "sql", "c", "cpp", "java", "rs", "go"];
+      const codeExts = ["py", "pyw", "pyi", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "json", "jsonc", "jsonl", "ndjson", "yaml", "yml", "toml", "html", "htm", "xml", "css", "scss", "less", "sh", "bash", "zsh", "fish", "ps1", "bat", "cmd", "sql", "c", "cpp", "h", "hpp", "java", "kt", "cs", "php", "rb", "pl", "lua", "swift", "dart", "rs", "go", "r"];
       const imgExts = ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp", "ico", "avif", "tiff", "tif"];
       const videoExts = ["mp4", "webm", "mkv", "avi", "mov", "flv", "wmv", "m4v"];
       const audioExts = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "wma", "opus"];
@@ -314,14 +314,22 @@ const Previewer = {
         const data = await API.getFileContent(item.path);
         this.renderCode(item, data, container);
       } else {
+        const canOpenInEditor = window.App && typeof App.isTextEditableItem === "function" && App.isTextEditableItem(item);
         container.innerHTML = `
           <div class="preview-doc-window" style="height: auto; max-width: 480px; margin: auto; padding: 40px; text-align: center;">
             <div style="font-size: 54px; margin-bottom: 16px;">${UI.getIcon(item)}</div>
             <h3 class="font-bold text-white text-base mb-1">${UI.escape(item.name)}</h3>
             <p style="color: #94a3b8; margin: 8px 0 20px;" class="text-xs">${t("preview_unsupported", { ext: (item.extension || "").toUpperCase() })}</p>
-            <button class="btn-primary" style="margin: 0 auto;" onclick="window.location.href='${"/api/files/download?path=" + encodeURIComponent(item.path).replace(/'/g, "%27")}'">
-              <i class="fa-solid fa-download"></i> ${t("preview_download_file")}
-            </button>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              ${canOpenInEditor ? `
+                <button class="btn-secondary" onclick="Previewer.closePreview(); Editor.openFile('${UI.inlineJsString(item.path)}')">
+                  <i class="fa-solid fa-pen-to-square"></i> ${t("preview_edit_code")}
+                </button>
+              ` : ""}
+              <button class="btn-primary" onclick="window.location.href='${"/api/files/download?path=" + encodeURIComponent(item.path).replace(/'/g, "%27")}'">
+                <i class="fa-solid fa-download"></i> ${t("preview_download_file")}
+              </button>
+            </div>
           </div>`;
       }
     } catch (err) {
