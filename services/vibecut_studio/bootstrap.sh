@@ -3,6 +3,7 @@ set -euo pipefail
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
-git clone --depth 1 https://github.com/conghoa004/make_playlist.git "$tmp_dir/repo"
+git clone --depth 1 https://github.com/conghoa004/vibecut_studio.git "$tmp_dir/repo"
 cp -a "$tmp_dir/repo/." ./
-python3 run_web.py
+pip install -r requirements.txt
+python run_web.py
