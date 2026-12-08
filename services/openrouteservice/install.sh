@@ -71,6 +71,7 @@ logging:
     name: ./logs/ors.log
 EOF
 
+# Run
 java \
     -Xms2g \
     -Xmx12g \
