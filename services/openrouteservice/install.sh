@@ -96,6 +96,7 @@ ors:
 
     isochrones:
       enabled: true
+      maximum_locations: 10
       maximum_intervals: 3
 
 server:
