@@ -69,7 +69,8 @@ class CodeServerServiceTests(unittest.TestCase):
 
             self.assertTrue(started)
             self.assertTrue(target_workdir.is_dir())
-            self.assertTrue((target_workdir / "services" / "ssh" / "install_ssh.sh").is_file())
+            self.assertTrue((target_workdir / "services").is_dir())
+            self.assertTrue(any((target_workdir / "services").rglob("*.sh")))
             expected_workdir = str(target_workdir.resolve())
             cmd, kwargs = popen_mock.call_args[0][0], popen_mock.call_args[1]
             self.assertEqual(cmd[-1], expected_workdir)

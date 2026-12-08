@@ -84,11 +84,12 @@ The `services/` directory contains helper install/bootstrap scripts for common t
 
 - `llama_server/` (`bootstrap.sh`)
 - `mysql+phpadmin/` (`install.sh`, `start.sh`, `stop.sh`, `uninstall.sh`)
-- `redis/` (`install.sh`)
+- `openrouteservice/` (`install.sh`, `start.sh`, `stop.sh`, `uninstall.sh`)
+- `redis/` (`install.sh`, `start.sh`, `stop.sh`, `uninstall.sh`)
 - `remove_voice/` (`bootstrap.sh`)
 - `renoise/` (`bootstrap.sh`)
 - `rust/` (`install.sh`)
-- `ssh/` (`install_ssh.sh`, `start_ssh.sh`, `stop_ssh.sh`, `uninstall_ssh.sh`)
+- `ssh/` (`install.sh`, `start.sh`, `stop.sh`, `uninstall.sh`)
 - `vibecut_studio/` (`bootstrap.sh`)
 - `video2x/` (`bootstrap.sh`)
 

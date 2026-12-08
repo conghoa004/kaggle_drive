@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-tmp_dir="$(mktemp -d)"
-trap 'rm -rf "$tmp_dir"' EXIT
-git clone -b v10.1.1 --depth 1 https://github.com/GIScience/openrouteservice.git "$tmp_dir/repo"
-cp -a "$tmp_dir/repo/." ./
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
-# Install dependencies
+if [[ "${EUID}" -ne 0 ]]; then
+    echo "Error: Please run this script as root (e.g. sudo bash install.sh)."
+    exit 1
+fi
+
+ARCH="$(dpkg --print-architecture)"
+JAVA25_HOME="/usr/lib/jvm/temurin-25-jdk-${ARCH}"
+
+echo "[1/5] Installing base dependencies..."
 apt-get update
-
 apt-get install -y \
     git \
     curl \
@@ -17,40 +22,57 @@ apt-get install -y \
     ca-certificates \
     gnupg
 
-# Install Java 25
-install -d -m 755 /etc/apt/keyrings
+echo "[2/5] Ensuring Temurin Java 25..."
+if [[ ! -x "${JAVA25_HOME}/bin/java" ]]; then
+    install -d -m 755 /etc/apt/keyrings
+    wget -qO /etc/apt/keyrings/adoptium.asc \
+        https://packages.adoptium.net/artifactory/api/gpg/key/public
+    chmod 644 /etc/apt/keyrings/adoptium.asc
 
-wget -qO /etc/apt/keyrings/adoptium.asc \
-    https://packages.adoptium.net/artifactory/api/gpg/key/public
+    VERSION_CODENAME="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+    echo "deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb ${VERSION_CODENAME} main" \
+        > /etc/apt/sources.list.d/adoptium.list
 
-chmod 644 /etc/apt/keyrings/adoptium.asc
+    apt-get update
+    apt-get install -y temurin-25-jdk
+fi
 
-echo "deb [signed-by=/etc/apt/keyrings/adoptium.asc] https://packages.adoptium.net/artifactory/deb $(. /etc/os-release && echo "$VERSION_CODENAME") main" \
-    > /etc/apt/sources.list.d/adoptium.list
+export JAVA_HOME="$JAVA25_HOME"
+export PATH="${JAVA_HOME}/bin:${PATH}"
 
-apt-get update
-apt-get install -y temurin-25-jdk
-
-# Check
 java -version
 javac -version
 
-# Grant execution permissions to the Maven Wrapper
-chmod +x mvnw
+echo "[3/5] Preparing OpenRouteService v10.1.1 source & JAR..."
+HAD_ORS_CONFIG=false
+if [[ -f "ors-config.yml" ]]; then
+    HAD_ORS_CONFIG=true
+fi
 
-# Build
-./mvnw clean package -DskipTests
+if [[ ! -f "pom.xml" || ! -d "ors-api" ]]; then
+    tmp_dir="$(mktemp -d)"
+    trap 'rm -rf "$tmp_dir"' EXIT
+    git clone -b v10.1.1 --depth 1 https://github.com/GIScience/openrouteservice.git "$tmp_dir/repo"
+    if [[ "$HAD_ORS_CONFIG" == "true" ]]; then
+        rm -f "$tmp_dir/repo/ors-config.yml"
+    fi
+    cp -a "$tmp_dir/repo/." ./
+fi
 
-# Create directories
+if [[ ! -f "ors-api/target/ors.jar" ]]; then
+    chmod +x mvnw
+    ./mvnw clean package -DskipTests
+fi
+
+echo "[4/5] Preparing data directories, OSM PBF, and ors-config.yml..."
 mkdir -p files graphs logs elevation_cache
 
-# Download OSM data for Vietnam
 wget -c \
     https://download.geofabrik.de/asia/vietnam-latest.osm.pbf \
     -O files/vietnam-latest.osm.pbf
 
-# openrouteservice/ors-config.yml
-cat > ors-config.yml <<'EOF'
+if [[ "$HAD_ORS_CONFIG" == "false" ]]; then
+    cat > ors-config.yml <<'EOF'
 ors:
   engine:
     profile_default:
@@ -70,9 +92,7 @@ logging:
   file:
     name: ./logs/ors.log
 EOF
+fi
 
-# Run
-java \
-    -Xms2g \
-    -Xmx12g \
-    -jar ors-api/target/ors.jar
+echo "[5/5] Starting OpenRouteService..."
+exec bash "${SCRIPT_DIR}/start.sh"
