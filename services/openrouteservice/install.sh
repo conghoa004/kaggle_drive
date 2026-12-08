@@ -79,9 +79,24 @@ ors:
       build:
         source_file: ./files/vietnam-latest.osm.pbf
 
+      service:
+        maximum_snapping_radius: 2000
+
     profiles:
       driving-car:
         enabled: true
+
+  endpoints:
+    routing:
+      enabled: true
+
+    matrix:
+      enabled: true
+      maximum_search_radius: 2000
+
+    isochrones:
+      enabled: true
+      maximum_intervals: 3
 
 server:
   port: 8082
