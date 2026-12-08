@@ -2838,6 +2838,7 @@ const App = {
       stableTimer: null,
       reconnectAttempts: 0,
       reconnectFailureLogged: false,
+      shellPromptActive: false,
       container: null
     };
     this.terminalTabs.push(tab);
@@ -3209,6 +3210,7 @@ const App = {
 
   deleteTerminalSelection(tab) {
     if (!tab || !tab.instance || !tab.instance.hasSelection()) return false;
+    if (!tab.shellPromptActive) return false;
     if (typeof tab.instance.getSelectionPosition !== "function") return false;
 
     const buffer = tab.instance.buffer && tab.instance.buffer.active;
@@ -3284,6 +3286,7 @@ const App = {
         return;
       }
       if (tab.instance.hasSelection()) return;
+      if (!tab.shellPromptActive) return;
       if (tab.instance.modes && tab.instance.modes.mouseTrackingMode && tab.instance.modes.mouseTrackingMode !== "none") {
         return;
       }
@@ -3437,6 +3440,7 @@ const App = {
     socket.onopen = () => {
       if (tab.socket !== socket) return;
       tab.status = "connected";
+      tab.shellPromptActive = false;
       if (tab.stableTimer !== null) window.clearTimeout(tab.stableTimer);
       tab.stableTimer = window.setTimeout(() => {
         if (tab.socket === socket) {
@@ -3466,6 +3470,10 @@ const App = {
         try {
           const message = JSON.parse(event.data);
           if (message.type === "pong") return;
+          if (message.type === "shell_state") {
+            tab.shellPromptActive = Boolean(message.prompt_active);
+            return;
+          }
           if (message.type === "session") {
             tab.sessionId = message.session_id || tab.sessionId;
             if (wasReconnectingSession && !message.resumed) {
@@ -3636,6 +3644,9 @@ const App = {
 
   sendTerminalInput(data, tab = this.getActiveTerminalTab()) {
     if (!tab) return;
+    if (typeof data === "string" && (data.includes("\r") || data.includes("\n"))) {
+      tab.shellPromptActive = false;
+    }
     const socket = tab.socket;
     if (socket && socket.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({ type: "input", data }));

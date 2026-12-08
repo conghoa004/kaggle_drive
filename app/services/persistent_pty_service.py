@@ -51,6 +51,7 @@ class _TerminalSession:
     reader_paused: bool = False
     exited: bool = False
     closed: bool = False
+    prompt_active: Optional[bool] = None
 
 
 class PtyTerminalService:
@@ -295,6 +296,30 @@ class PtyTerminalService:
                 pass
 
     @staticmethod
+    def _is_shell_prompt_active(session: _TerminalSession) -> bool:
+        """Return True only when the shell itself owns the PTY in non-canonical mode."""
+        if os.name == "nt" or session.closed or session.exited or session.master_fd is None:
+            return False
+        if session.process.poll() is not None:
+            return False
+        try:
+            attrs = termios.tcgetattr(session.master_fd)
+            if attrs[3] & termios.ICANON:
+                return False
+            stat_text = Path(f"/proc/{session.process.pid}/stat").read_text(
+                encoding="ascii", errors="replace"
+            )
+            rparen = stat_text.rfind(")")
+            if rparen < 0:
+                return False
+            fields = stat_text[rparen + 2 :].split()
+            if len(fields) <= 5:
+                return False
+            return int(fields[5]) == session.process.pid
+        except (OSError, ValueError, termios.error):
+            return False
+
+    @staticmethod
     def _read_pty(session: _TerminalSession) -> None:
         fd = session.master_fd
         if fd is None or session.closed or session.exited:
@@ -336,6 +361,14 @@ class PtyTerminalService:
         for connection in list(session.connections.values()):
             connection.output_queue.put_nowait(chunk)
 
+        if not any(connection.output_queue.full() for connection in session.connections.values()):
+            prompt_active = PtyTerminalService._is_shell_prompt_active(session)
+            if prompt_active != session.prompt_active:
+                session.prompt_active = prompt_active
+                state_event = {"type": "shell_state", "prompt_active": prompt_active}
+                for connection in list(session.connections.values()):
+                    connection.output_queue.put_nowait(state_event)
+
     @staticmethod
     def _resume_reader(session: _TerminalSession) -> None:
         if not session.reader_paused or session.master_fd is None or session.closed or session.exited:
@@ -360,7 +393,10 @@ class PtyTerminalService:
             if chunk is None:
                 await websocket.send_json({"type": "exit"})
                 return
-            await websocket.send_bytes(chunk)
+            if isinstance(chunk, dict):
+                await websocket.send_json(chunk)
+            else:
+                await websocket.send_bytes(chunk)
             # EOF can arrive while the bounded queue is full, leaving no room
             # for the sentinel. Once buffered output drains, send the exit event.
             if session.exited and queue.empty():
@@ -382,6 +418,8 @@ class PtyTerminalService:
             if kind == "input":
                 data = message.get("data", "")
                 if isinstance(data, str) and data and session.master_fd is not None:
+                    if "\r" in data or "\n" in data:
+                        session.prompt_active = None
                     await asyncio.to_thread(
                         PtyTerminalService._write_pty,
                         session,
@@ -437,6 +475,12 @@ class PtyTerminalService:
             if session.exited or session.closed:
                 await websocket.send_json({"type": "exit"})
                 return
+
+            session.prompt_active = PtyTerminalService._is_shell_prompt_active(session)
+            await websocket.send_json({
+                "type": "shell_state",
+                "prompt_active": session.prompt_active,
+            })
 
             if session.reader_paused:
                 PtyTerminalService._resume_reader(session)
