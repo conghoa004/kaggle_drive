@@ -177,7 +177,7 @@ const App = {
   },
 
   openStorageFolder() {
-    this.loadDirectory(AppState.storagePath || "", true);
+    this.loadDirectory(AppState.storagePath || "", true, { fallbackToRoot: true });
   },
 
   loadPinnedFolders() {
@@ -382,7 +382,7 @@ const App = {
     if (savedNavigation === "navPorts") {
       this.openPortsPage();
     } else {
-      this.loadDirectory(AppState.currentPath);
+      this.loadDirectory(AppState.currentPath, true, { fallbackToRoot: true });
     }
     this.refreshSystemStats();
   },
@@ -423,8 +423,10 @@ const App = {
       await API.logout();
     } catch (_) {}
     AppState.currentPath = "";
+    AppState.storagePath = "";
     try {
       localStorage.removeItem("kaggle_drive_current_path");
+      localStorage.removeItem("kaggle_drive_storage_path");
     } catch (_) {}
     AppState.selectedItems.clear();
     AppState.fileClipboard = null;
@@ -432,7 +434,7 @@ const App = {
     this.showLoginView();
   },
 
-  async loadDirectory(path = "", resetSearch = true) {
+  async loadDirectory(path = "", resetSearch = true, options = {}) {
     const loadSequence = ++this.directoryLoadSequence;
     this.hideContextMenu();
     this.toggleMobileSidebar(false);
@@ -449,10 +451,6 @@ const App = {
     AppState.currentPath = normalizedPath;
     AppState.storagePath = normalizedPath;
     this.renderPinnedFolders();
-    try {
-      localStorage.setItem("kaggle_drive_storage_path", normalizedPath);
-      localStorage.setItem("kaggle_drive_current_path", normalizedPath);
-    } catch (_) {}
     AppState.selectedItems.clear();
     AppState.lastSelectedPath = null;
     this.updateSelectionBar();
@@ -484,6 +482,15 @@ const App = {
       this.renderFiles();
     } catch (err) {
       if (loadSequence !== this.directoryLoadSequence) return;
+      if (options.fallbackToRoot && normalizedPath && (err?.status === 404 || err?.status === 403)) {
+        AppState.currentPath = "";
+        AppState.storagePath = "";
+        try {
+          localStorage.removeItem("kaggle_drive_current_path");
+          localStorage.removeItem("kaggle_drive_storage_path");
+        } catch (_) {}
+        return this.loadDirectory("", resetSearch, { fallbackToRoot: false });
+      }
       UI.toast(`${t("error")}: ${err.message}`, "error");
     }
   },
