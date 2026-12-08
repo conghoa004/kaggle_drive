@@ -3,7 +3,7 @@ set -euo pipefail
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
-git clone --depth 1 https://github.com/GIScience/openrouteservice.git "$tmp_dir/repo"
+git clone -n v10.1.1 --depth 1 https://github.com/GIScience/openrouteservice.git "$tmp_dir/repo"
 cp -a "$tmp_dir/repo/." ./
 
 # Install dependencies
