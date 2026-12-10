@@ -2245,6 +2245,12 @@ body.has-background-tasks .toast-container {
   min-width: 0;
 }
 
+.terminal-tab-panel,
+.terminal-window .xterm {
+  width: 100%;
+  min-width: 0;
+}
+
 /* ================= TERMINAL MODAL ================= */
 .terminal-chip {
   padding: 4px 10px;

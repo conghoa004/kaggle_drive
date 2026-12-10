@@ -2948,7 +2948,10 @@ const App = {
     this.setupTerminalClipboard(tab, container);
     this.setupTerminalClickCursor(tab, container);
     tab.instance.onData(data => this.sendTerminalInput(data, tab));
-    tab.resizeObserver = new ResizeObserver(() => this.fitTerminal(tab));
+    tab.resizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => this.fitTerminal(tab));
+    });
+    tab.resizeObserver.observe(parent);
     tab.resizeObserver.observe(container);
     return true;
   },
@@ -3666,6 +3669,7 @@ const App = {
 
   fitTerminal(tab = this.getActiveTerminalTab()) {
     if (!tab || !tab.fitAddon || !tab.instance) return;
+    if (!tab.container || !tab.container.clientWidth || !tab.container.clientHeight) return;
     try {
       tab.fitAddon.fit();
       this.sendTerminalResize(tab);
