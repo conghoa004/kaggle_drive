@@ -2234,6 +2234,17 @@ body.has-background-tasks .toast-container {
   padding: 0;
 }
 
+.modal-terminal {
+  width: calc(100vw - 32px);
+  max-width: none;
+  min-width: 0;
+}
+
+.modal-terminal .terminal-window {
+  width: 100%;
+  min-width: 0;
+}
+
 /* ================= TERMINAL MODAL ================= */
 .terminal-chip {
   padding: 4px 10px;
